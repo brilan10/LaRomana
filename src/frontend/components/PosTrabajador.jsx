@@ -32,6 +32,7 @@ export default function PosTrabajador({ session }) {
   const [expressData, setExpressData] = useState({ 
     nombre: '', 
     rut: '', 
+    telefono: '',
     hora: '10:00',
     fecha: hoyISO,
     cliente_id: null
@@ -213,6 +214,7 @@ export default function PosTrabajador({ session }) {
       ...prev,
       rut: cli.rut || prev.rut,
       nombre: cli.nombre || prev.nombre,
+      telefono: cli.telefono || prev.telefono || '',
       cliente_id: cli.id
     }));
     setExpressClienteEncontrado(cli);
@@ -227,9 +229,10 @@ export default function PosTrabajador({ session }) {
       const fechaParaAgendar = expressData.fecha || fechaAgenda || hoyISO;
       const rutTrim = (expressData.rut || '').trim();
       const nombreTrim = (expressData.nombre || '').trim();
+      const telefonoTrim = (expressData.telefono || '').trim();
 
-      if (!rutTrim && !nombreTrim) {
-        alert('⚠️ Por favor ingresa el RUT o el Nombre del cliente para agendar.');
+      if (!nombreTrim && !rutTrim) {
+        alert('⚠️ Por favor ingresa el Nombre y Apellido del cliente para agendar.');
         return;
       }
       
@@ -248,6 +251,7 @@ export default function PosTrabajador({ session }) {
           cliente_id: expressData.cliente_id || null,
           rut: rutTrim || null,
           nombre: nombreTrim || null,
+          telefono: telefonoTrim || null,
           trabajador_id: session.usuario.id,
           fecha: fechaParaAgendar,
           hora: horaSel,
@@ -257,10 +261,10 @@ export default function PosTrabajador({ session }) {
       });
       const data = await res.json();
       if (data.status === 'success') {
-        const clienteMsg = nombreTrim || rutTrim || 'Cliente';
+        const clienteMsg = nombreTrim || 'Cliente';
         alert(`¡Cita agendada con éxito para ${clienteMsg} el día ${fechaParaAgendar} a las ${horaSel} hrs!`);
         setShowExpress(false);
-        setExpressData({ nombre: '', rut: '', hora: '10:00', fecha: fechaParaAgendar, cliente_id: null });
+        setExpressData({ nombre: '', rut: '', telefono: '', hora: '10:00', fecha: fechaParaAgendar, cliente_id: null });
         setExpressSugerencias([]);
         setShowDropdownExpress(false);
         setExpressClienteEncontrado(null);
@@ -686,35 +690,14 @@ export default function PosTrabajador({ session }) {
             </div>
 
             <form onSubmit={handleAgendarExpress} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-               {/* Fila 1: RUT y Nombre con Búsqueda en Vivo */}
+               {/* Fila 1: Nombre y Apellido + WhatsApp con Búsqueda en Vivo (SIN RUT) */}
                <div style={{ position: 'relative' }}>
                  <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
-                   {/* Campo RUT */}
-                   <div style={{ flex: 1, minWidth: '180px' }}>
-                     <label style={{ fontSize: '0.82rem', color: expressClienteEncontrado ? '#2ecc71' : 'var(--gold-jewel)', fontWeight: 'bold', display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
-                       <span>🪪 RUT del Cliente:</span>
-                       {buscandoClienteExpress && <span style={{ color: '#aaa', fontSize: '0.72rem' }}>Buscando...</span>}
-                     </label>
-                     <input 
-                       type="text" 
-                       className="input-field" 
-                       value={expressData.rut} 
-                       onChange={e => handleRutChangeExpress(e.target.value)} 
-                       onFocus={() => expressSugerencias.length > 0 && setShowDropdownExpress(true)}
-                       placeholder="Ej: 12.345.678-9 (o busca aquí)" 
-                       style={{ 
-                         margin: 0, 
-                         borderColor: expressClienteEncontrado ? '#2ecc71' : (expressData.rut ? 'var(--gold-jewel)' : undefined),
-                         boxShadow: expressClienteEncontrado ? '0 0 10px rgba(46, 204, 113, 0.25)' : undefined
-                       }}
-                     />
-                   </div>
-
                    {/* Campo Nombre */}
                    <div style={{ flex: 1, minWidth: '180px' }}>
                      <label style={{ fontSize: '0.82rem', color: expressClienteEncontrado ? '#2ecc71' : 'var(--gold-jewel)', fontWeight: 'bold', display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
-                       <span>👤 Nombre del Cliente:</span>
-                       <span style={{ fontSize: '0.72rem', color: '#888' }}>Poner RUT o Nombre</span>
+                       <span>👤 Nombre y Apellido: *</span>
+                       {buscandoClienteExpress && <span style={{ color: '#aaa', fontSize: '0.72rem' }}>Buscando...</span>}
                      </label>
                      <input 
                        type="text" 
@@ -723,6 +706,7 @@ export default function PosTrabajador({ session }) {
                        onChange={e => handleNombreChangeExpress(e.target.value)} 
                        onFocus={() => expressSugerencias.length > 0 && setShowDropdownExpress(true)}
                        placeholder="Ej: Juan Pérez" 
+                       required
                        style={{ 
                          margin: 0, 
                          borderColor: expressClienteEncontrado ? '#2ecc71' : (expressData.nombre ? 'var(--gold-jewel)' : undefined),
@@ -730,9 +714,25 @@ export default function PosTrabajador({ session }) {
                        }}
                      />
                    </div>
+
+                   {/* Campo WhatsApp */}
+                   <div style={{ flex: 1, minWidth: '180px' }}>
+                     <label style={{ fontSize: '0.82rem', color: expressClienteEncontrado ? '#2ecc71' : 'var(--gold-jewel)', fontWeight: 'bold', display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
+                       <span>📱 WhatsApp / Teléfono:</span>
+                       <span style={{ fontSize: '0.72rem', color: '#888' }}>Opcional</span>
+                     </label>
+                     <input 
+                       type="tel" 
+                       className="input-field" 
+                       value={expressData.telefono || ''} 
+                       onChange={e => setExpressData(prev => ({ ...prev, telefono: e.target.value }))} 
+                       placeholder="Ej: +569 1234 5678" 
+                       style={{ margin: 0 }}
+                     />
+                   </div>
                  </div>
 
-                 {/* Dropdown Flotante de Sugerencias de Clientes */}
+                 {/* Dropdown Flotante de Sugerencias de Clientes (Solo Nombre y Apellido) */}
                  {showDropdownExpress && expressSugerencias.length > 0 && (
                    <div style={{
                      position: 'absolute',
@@ -749,7 +749,7 @@ export default function PosTrabajador({ session }) {
                      marginTop: '6px'
                    }}>
                      <div style={{ padding: '6px 12px', background: 'rgba(212,175,55,0.15)', borderBottom: '1px solid rgba(212,175,55,0.3)', fontSize: '0.75rem', color: 'var(--gold-jewel)', fontWeight: 'bold', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                       <span>👇 Clientes encontrados en cartera ({expressSugerencias.length}):</span>
+                       <span>👇 Clientes encontrados ({expressSugerencias.length}):</span>
                        <span style={{ cursor: 'pointer', fontSize: '1rem', color: '#aaa' }} onClick={() => setShowDropdownExpress(false)}>×</span>
                      </div>
                      {expressSugerencias.map((sug) => (
@@ -769,12 +769,9 @@ export default function PosTrabajador({ session }) {
                          onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
                        >
                          <div>
-                           <strong style={{ color: '#fff', fontSize: '0.92rem', display: 'block' }}>
+                           <strong style={{ color: '#fff', fontSize: '0.94rem', display: 'block' }}>
                              👤 {sug.nombre}
                            </strong>
-                           <span style={{ fontSize: '0.76rem', color: 'var(--gold-jewel)' }}>
-                             🪪 {sug.rut} {sug.telefono ? `• 📞 ${sug.telefono}` : ''}
-                           </span>
                          </div>
                          <div style={{ textAlign: 'right' }}>
                            <span style={{ 
@@ -1045,9 +1042,9 @@ export default function PosTrabajador({ session }) {
               <img src={cliente.foto || 'https://via.placeholder.com/60'} alt={cliente.nombre} style={{ width: '60px', height: '60px', borderRadius: '50%', objectFit: 'cover' }} />
               <div>
                 <h3 style={{ margin: 0, fontSize: '1.05rem', color: '#fff' }}>{cliente.nombre}</h3>
-                {cliente.rut && (
+                {cliente.telefono && (
                   <div style={{ color: 'var(--gold-jewel)', fontSize: '0.78rem', marginTop: '1px' }}>
-                    🪪 {cliente.rut}
+                    📱 {cliente.telefono}
                   </div>
                 )}
                 <div style={{ color: '#bbb', fontSize: '0.82rem', marginTop: '2px' }}>

@@ -24,6 +24,10 @@ function App() {
   useEffect(() => {
     // Revisar si hay sesión guardada
     const saved = localStorage.getItem('user_session');
+    const urlHash = (window.location.hash || '').toLowerCase();
+    const urlSearch = (window.location.search || '').toLowerCase();
+    const wantsSoftware = urlHash.includes('software') || urlHash.includes('admin') || urlHash.includes('staff') || urlSearch.includes('software') || urlSearch.includes('admin') || urlSearch.includes('staff');
+
     if (saved) {
       try {
         const data = JSON.parse(saved);
@@ -32,6 +36,8 @@ function App() {
       } catch (e) {
         localStorage.removeItem('user_session');
       }
+    } else if (wantsSoftware) {
+      setView('login_staff');
     }
 
     // Detectar si ya está instalada o en modo standalone
@@ -185,7 +191,7 @@ function App() {
           </div>
         </header>
 
-        {/* --- 1. PANTALLA PRINCIPAL / BIENVENIDA (HOME) --- */}
+        {/* --- 1. PANTALLA PRINCIPAL DE CLIENTES (AGENDA SEPARADA DEL SOFTWARE INTERNO) --- */}
         {view === 'home' && !session && (
           <div style={{ textAlign: 'center', padding: '10px 0', maxWidth: '600px', margin: '0 auto' }}>
             <img src="/Logo_romana_dorado.png" alt="LA ROMANA" style={{ width: '110px', marginBottom: '15px', filter: 'drop-shadow(0 0 18px rgba(218,165,32,0.35))' }} />
@@ -204,6 +210,29 @@ function App() {
                 <img src="/botones/boton_agendar_hora.png" alt="Agendar Hora" style={{ height: '54px', objectFit: 'contain' }} />
               </button>
 
+              {/* Botón Consultar / Cancelar Mi Hora */}
+              <button
+                type="button"
+                className="btn-outline-gold"
+                onClick={() => setView('mis_citas_cliente')}
+                style={{
+                  width: '100%',
+                  maxWidth: '300px',
+                  margin: '0 auto',
+                  borderRadius: '50px',
+                  padding: '12px 18px',
+                  fontWeight: 'bold',
+                  fontSize: '0.92rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '8px',
+                  background: 'rgba(212, 175, 55, 0.1)'
+                }}
+              >
+                <span>📅</span> Consultar / Cancelar Mi Hora
+              </button>
+
               {/* Botón Ver Catálogo */}
               <button 
                 className="btn-img-action" 
@@ -211,15 +240,6 @@ function App() {
                 onClick={() => setView('tienda')}
               >
                 <img src="/botones/ver_catalogo.png" alt="Ver Catálogo" style={{ height: '54px', objectFit: 'contain' }} />
-              </button>
-
-              {/* Botón Staff y Administración */}
-              <button 
-                className="btn-img-action" 
-                style={{ width: '100%', maxWidth: '300px', margin: '0 auto' }}
-                onClick={() => setView('login_staff')}
-              >
-                <img src="/botones/para_staff.png" alt="Staff y Administración" style={{ height: '48px', objectFit: 'contain' }} />
               </button>
 
               {/* Botón Instalar App (Acceso Directo Móvil) */}
@@ -273,10 +293,11 @@ function App() {
           </div>
         )}
 
-        {/* --- 2. VISTA DE AGENDAR CITA (DIRECTA CON RUT) --- */}
-        {view === 'agendar_cita' && !session && (
+        {/* --- 2. VISTA DE AGENDA DE CLIENTES (SIN RUT: SOLO NOMBRE Y WHATSAPP) --- */}
+        {(view === 'agendar_cita' || view === 'mis_citas_cliente') && !session && (
           <PortalCliente 
             session={session} 
+            initialModoVista={view === 'mis_citas_cliente' ? 'mis_citas' : 'agendar'}
             onBackToHome={() => setView('home')} 
             onGoToTienda={() => setView('tienda')} 
           />
@@ -292,19 +313,21 @@ function App() {
           />
         )}
 
-        {/* --- 4. VISTA DE LOGIN / ACCESO STAFF & ADMIN --- */}
+        {/* --- 4. SOFTWARE INTERNO SEPARADO (ACCESO EXCLUSIVO STAFF & ADMINISTRACIÓN) --- */}
         {view === 'login_staff' && !session && (
-          <div className="card" style={{ textAlign: 'center', maxWidth: '390px', margin: '20px auto', border: '1px solid var(--gold-jewel)', padding: '25px 20px' }}>
-            <div style={{ marginBottom: '15px' }}>
-              <img src="/botones/para_staff.png" alt="Staff y Administración" style={{ height: '46px', objectFit: 'contain' }} />
+          <div className="card" style={{ textAlign: 'center', maxWidth: '400px', margin: '20px auto', border: '2px solid var(--gold-jewel)', padding: '28px 22px', boxShadow: '0 15px 40px rgba(0,0,0,0.8)' }}>
+            <div style={{ marginBottom: '12px' }}>
+              <img src="/Logo_romana_dorado.png" alt="La Romana Software" style={{ width: '70px', marginBottom: '8px' }} />
+              <h2 style={{ color: 'var(--gold-jewel)', margin: '0 0 4px 0', fontSize: '1.25rem', textTransform: 'uppercase', letterSpacing: '1px' }}>
+                Software de Gestión
+              </h2>
+              <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+                Acceso interno exclusivo para Administración y Barberos
+              </span>
             </div>
-            <p style={{ marginBottom: '18px', color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
-              {isRegistering ? 'Crea tu cuenta de cliente en La Romana' : 'Panel de acceso para Administradores, Barberos y Clientes.'}
-            </p>
 
             <form onSubmit={async (e) => {
               e.preventDefault();
-              const nombre = e.target.nombre ? e.target.nombre.value : '';
               const identificador = e.target.identificador.value;
               const password = e.target.password.value;
               
@@ -312,7 +335,7 @@ function App() {
                 const response = await fetch(`${API_URL}/auth.php`, {
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ identificador, password, nombre, login_type: isRegistering ? 'register' : 'standard' })
+                  body: JSON.stringify({ identificador, password, login_type: 'standard' })
                 });
                 const data = await response.json();
                 
@@ -326,30 +349,24 @@ function App() {
               } catch (err) {
                 alert('Error conectando al backend PHP.');
               }
-            }} style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '15px' }}>
+            }} style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '18px', marginTop: '16px' }}>
               
-              {isRegistering ? (
-                <>
-                  <input type="text" name="nombre" className="input-field" placeholder="Nombre completo" required style={{ marginBottom: 0 }} />
-                  <input type="text" name="identificador" className="input-field" placeholder="Tu RUT (ej: 19123456-7)" required style={{ marginBottom: 0 }} />
-                </>
-              ) : (
-                <input type="text" name="identificador" className="input-field" placeholder="RUT o Correo Electrónico" required style={{ marginBottom: 0 }} />
-              )}
+              <input type="text" name="identificador" className="input-field" placeholder="Correo Electrónico (ej: admin@laromana.cl)" required style={{ marginBottom: 0 }} />
               <input type="password" name="password" className="input-field" placeholder="Contraseña" required style={{ marginBottom: 0 }} />
               
-              <button type="submit" className={isRegistering ? "btn-primary" : "btn-outline-gold"} style={{ width: '100%', padding: '12px', fontWeight: 'bold' }}>
-                {isRegistering ? 'Crear Cuenta' : 'Ingresar al Panel'}
+              <button type="submit" className="btn-primary" style={{ width: '100%', padding: '13px', fontWeight: 'bold', fontSize: '0.95rem' }}>
+                🔐 Ingresar al Software
               </button>
             </form>
             
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', alignItems: 'center' }}>
-              <button onClick={() => setIsRegistering(!isRegistering)} style={{ background: 'transparent', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', textDecoration: 'underline', fontSize: '0.8rem' }}>
-                {isRegistering ? '¿Ya tienes cuenta? Inicia sesión aquí' : '¿No tienes cuenta? Regístrate aquí'}
-              </button>
-              
-              <button className="btn-img-action" onClick={() => setView('home')} style={{ width: '120px', marginTop: '5px' }}>
-                <img src="/botones/boton_volver.png" alt="Volver" style={{ height: '36px', objectFit: 'contain' }} />
+            <div style={{ borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: '14px', display: 'flex', flexDirection: 'column', gap: '10px', alignItems: 'center' }}>
+              <button 
+                type="button"
+                onClick={() => setView('home')} 
+                className="btn-outline-gold"
+                style={{ width: '100%', padding: '10px', fontSize: '0.82rem' }}
+              >
+                ← Volver a la Agenda Pública de Clientes
               </button>
             </div>
           </div>
@@ -407,8 +424,8 @@ function App() {
               </a>
             </div>
 
-            {/* Créditos de Desarrollo PCG SpA */}
-            <div style={{ marginTop: '30px', paddingTop: '15px', borderTop: '1px solid rgba(255,255,255,0.05)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
+            {/* Créditos de Desarrollo PCG SpA + Acceso discreto a Software Interno */}
+            <div style={{ marginTop: '30px', paddingTop: '15px', borderTop: '1px solid rgba(255,255,255,0.05)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px' }}>
               <span style={{ fontSize: '0.73rem', color: 'var(--text-secondary)', letterSpacing: '0.3px' }}>
                 Este software es creado por:
               </span>
@@ -436,13 +453,32 @@ function App() {
                   📸 @pcg_servicio_tecnico
                 </span>
               </a>
+
+              {!session && view !== 'login_staff' && (
+                <button
+                  type="button"
+                  onClick={() => setView('login_staff')}
+                  style={{
+                    marginTop: '6px',
+                    background: 'transparent',
+                    border: '1px solid rgba(255,255,255,0.12)',
+                    color: '#777',
+                    fontSize: '0.72rem',
+                    padding: '4px 12px',
+                    borderRadius: '20px',
+                    cursor: 'pointer'
+                  }}
+                >
+                  🔒 Acceso Software Interno (Staff / Admin)
+                </button>
+              )}
             </div>
           </footer>
         )}
       </div>
 
-      {/* --- BARRA INFERIOR DE NAVEGACIÓN PARA FORMATO MÓVIL --- */}
-      {view !== 'admin' && view !== 'trabajador' && (
+      {/* --- BARRA INFERIOR DE NAVEGACIÓN EXCLUSIVA PARA CLIENTES (SEPARADA DEL SOFTWARE) --- */}
+      {view !== 'admin' && view !== 'trabajador' && view !== 'login_staff' && (
         <nav className="mobile-bottom-nav">
           <button 
             className={`mobile-nav-item ${(view === 'home' || view === 'agendar_cita') ? 'active' : ''}`}
@@ -453,19 +489,19 @@ function App() {
           </button>
 
           <button 
+            className={`mobile-nav-item ${view === 'mis_citas_cliente' ? 'active' : ''}`}
+            onClick={() => setView('mis_citas_cliente')}
+          >
+            <span className="mobile-nav-icon">📅</span>
+            <span>Mis Citas</span>
+          </button>
+
+          <button 
             className={`mobile-nav-item ${(view === 'tienda' || view === 'tienda_cliente') ? 'active' : ''}`}
             onClick={() => setView(session ? 'tienda_cliente' : 'tienda')}
           >
             <span className="mobile-nav-icon">🛍️</span>
             <span>Catálogo</span>
-          </button>
-
-          <button 
-            className={`mobile-nav-item ${(view === 'login_staff' || view === 'cliente') ? 'active' : ''}`}
-            onClick={() => setView(session ? session.rol : 'login_staff')}
-          >
-            <span className="mobile-nav-icon">👤</span>
-            <span>{session ? 'Mi Panel' : 'Staff'}</span>
           </button>
         </nav>
       )}

@@ -51,3 +51,4 @@ export async function forceAppUpdateAndClearCache() {
     window.location.reload(true);
   }
 }
+

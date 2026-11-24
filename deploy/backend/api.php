@@ -1,6 +1,23 @@
 <?php
 require 'db.php';
 require_once 'mailer.php';
+
+// Asegurar categorías del catálogo (Insumos Capilares, Perfumes Nicho, Aromatizantes, etc.)
+try {
+    $catCapilaresOld = $pdo->query("SELECT id FROM categorias WHERE nombre = 'Capilares'")->fetchColumn();
+    if ($catCapilaresOld) {
+        $pdo->prepare("UPDATE categorias SET nombre = 'Insumos Capilares' WHERE id = ?")->execute([$catCapilaresOld]);
+    }
+    $categoriasRequeridas = ['Gorras y Accesorios', 'Perfumes Hombre', 'Perfumes Mujer', 'Perfumes Nicho', 'Insumos Capilares', 'Aromatizantes'];
+    foreach ($categoriasRequeridas as $catReq) {
+        $stmtCatCheck = $pdo->prepare("SELECT id FROM categorias WHERE nombre = ?");
+        $stmtCatCheck->execute([$catReq]);
+        if (!$stmtCatCheck->fetchColumn()) {
+            $pdo->prepare("INSERT INTO categorias (nombre) VALUES (?)")->execute([$catReq]);
+        }
+    }
+} catch (\Exception $eCat) {}
+
 $action = $_GET['action'] ?? '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'GET') {
@@ -98,29 +115,45 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
             echo json_encode($stmt->fetchAll(PDO::FETCH_ASSOC));
             break;
         case 'get_citas_cliente':
-            $rutRaw = $_GET['rut'] ?? '';
+            $qRaw = trim($_GET['q'] ?? ($_GET['nombre'] ?? ($_GET['telefono'] ?? ($_GET['rut'] ?? ''))));
             $cliente_id = intval($_GET['cliente_id'] ?? 0);
-            if (!$cliente_id && !empty($rutRaw)) {
-                $rutClean = strtoupper(preg_replace('/[^0-9K]/i', '', $rutRaw));
-                $stmtCli = $pdo->prepare("SELECT id FROM clientes WHERE REPLACE(REPLACE(UPPER(rut), '.', ''), '-', '') = ? OR UPPER(rut) = ? LIMIT 1");
-                $stmtCli->execute([$rutClean, strtoupper(trim($rutRaw))]);
-                $cliente_id = $stmtCli->fetchColumn();
+            $clienteIds = [];
+            if ($cliente_id > 0) {
+                $clienteIds[] = $cliente_id;
             }
-            if (!$cliente_id) {
+            if (empty($clienteIds) && !empty($qRaw)) {
+                $qDigits = preg_replace('/[^0-9kK]/i', '', $qRaw);
+                $likeText = "%" . $qRaw . "%";
+                $likePhone = !empty($qDigits) ? ("%" . $qDigits . "%") : "__NO_MATCH__";
+                $stmtCli = $pdo->prepare("
+                    SELECT id FROM clientes 
+                    WHERE LOWER(TRIM(nombre)) LIKE LOWER(?)
+                       OR (REPLACE(REPLACE(REPLACE(telefono, '+', ''), ' ', ''), '-', '') LIKE ? AND ? != '__NO_MATCH__')
+                       OR REPLACE(REPLACE(UPPER(rut), '.', ''), '-', '') = ?
+                       OR UPPER(rut) = ?
+                    LIMIT 20
+                ");
+                $stmtCli->execute([$likeText, $likePhone, $likePhone, strtoupper($qDigits), strtoupper($qRaw)]);
+                $clienteIds = $stmtCli->fetchAll(PDO::FETCH_COLUMN);
+            }
+            if (empty($clienteIds)) {
                 echo json_encode([]);
                 break;
             }
+            $placeholders = implode(',', array_fill(0, count($clienteIds), '?'));
             $stmt = $pdo->prepare("
                 SELECT c.id, c.fecha, c.hora, c.estado, c.total_pagado,
+                       cl.nombre as cliente_nombre, cl.telefono as cliente_telefono,
                        t.nombre as barbero_nombre, t.foto_perfil as barbero_foto,
                        IFNULL((SELECT GROUP_CONCAT(s.nombre SEPARATOR ' + ') FROM cita_detalle cd JOIN servicios s ON cd.servicio_id = s.id WHERE cd.cita_id = c.id), 'Servicio de Barbería') as servicios_nombres,
                        IFNULL((SELECT SUM(cd.precio_cobrado) FROM cita_detalle cd WHERE cd.cita_id = c.id), 14000) as total_estimado
                 FROM citas c
                 JOIN trabajadores t ON c.trabajador_id = t.id
-                WHERE c.cliente_id = ? AND c.estado IN ('Pendiente', 'Terminado_Esperando_Pago') AND c.fecha >= CURDATE()
+                LEFT JOIN clientes cl ON c.cliente_id = cl.id
+                WHERE c.cliente_id IN ($placeholders) AND c.estado IN ('Pendiente', 'Terminado_Esperando_Pago') AND c.fecha >= CURDATE()
                 ORDER BY c.fecha ASC, c.hora ASC
             ");
-            $stmt->execute([$cliente_id]);
+            $stmt->execute($clienteIds);
             echo json_encode($stmt->fetchAll(PDO::FETCH_ASSOC));
             break;
         case 'get_mis_pagos_trabajador':
@@ -141,25 +174,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
                 break;
             }
             $qDigits = preg_replace('/[^0-9kK]/i', '', $q);
-            $likeDigits = "%" . $qDigits . "%";
+            $likeDigits = !empty($qDigits) ? ("%" . $qDigits . "%") : "__NO_MATCH__";
             $likeText = "%" . $q . "%";
             
             $stmt = $pdo->prepare("
                 SELECT id, nombre, rut, telefono, email, cortes_acumulados 
                 FROM clientes 
-                WHERE (REPLACE(REPLACE(rut, '.', ''), '-', '') LIKE ? AND ? != '%%')
+                WHERE nombre LIKE ?
+                   OR (REPLACE(REPLACE(REPLACE(telefono, '+', ''), ' ', ''), '-', '') LIKE ? AND ? != '__NO_MATCH__')
+                   OR (REPLACE(REPLACE(rut, '.', ''), '-', '') LIKE ? AND ? != '__NO_MATCH__')
                    OR rut LIKE ? 
-                   OR nombre LIKE ? 
                 ORDER BY 
                    CASE 
                      WHEN nombre LIKE ? THEN 1 
-                     WHEN rut LIKE ? THEN 2 
+                     WHEN telefono LIKE ? THEN 2 
                      ELSE 3 
                    END, 
                    nombre ASC 
                 LIMIT 10
             ");
-            $stmt->execute([$likeDigits, $likeDigits, $likeText, $likeText, $likeText, $likeText]);
+            $stmt->execute([$likeText, $likeDigits, $likeDigits, $likeDigits, $likeDigits, $likeText, $likeText, $likeText]);
             echo json_encode($stmt->fetchAll(PDO::FETCH_ASSOC));
             break;
         case 'get_cliente_by_rut':
@@ -181,20 +215,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
             echo json_encode($cli ?: ['found' => false]);
             break;
         case 'get_pedidos_by_rut':
-            $rutRaw = $_GET['rut'] ?? '';
-            $rutClean = strtoupper(preg_replace('/[^0-9K]/i', '', $rutRaw));
-            if (empty($rutClean)) {
+            $qRaw = trim($_GET['rut'] ?? ($_GET['q'] ?? ''));
+            if (empty($qRaw)) {
                 echo json_encode(['found' => false, 'pedidos' => []]);
                 break;
             }
+            $qDigits = strtoupper(preg_replace('/[^0-9K]/i', '', $qRaw));
+            $likeText = "%" . $qRaw . "%";
+            $likePhone = !empty($qDigits) ? ("%" . $qDigits . "%") : "__NO_MATCH__";
             $stmtCli = $pdo->prepare("
-                SELECT id, nombre, rut 
+                SELECT id, nombre, rut, telefono 
                 FROM clientes 
-                WHERE REPLACE(REPLACE(UPPER(rut), '.', ''), '-', '') = ? 
+                WHERE LOWER(TRIM(nombre)) = LOWER(?)
+                   OR LOWER(TRIM(nombre)) LIKE LOWER(?)
+                   OR (REPLACE(REPLACE(REPLACE(telefono, '+', ''), ' ', ''), '-', '') LIKE ? AND ? != '__NO_MATCH__')
+                   OR (REPLACE(REPLACE(UPPER(rut), '.', ''), '-', '') = ? AND ? != '')
                    OR UPPER(rut) = ? 
+                ORDER BY CASE WHEN LOWER(TRIM(nombre)) = LOWER(?) THEN 1 ELSE 2 END
                 LIMIT 1
             ");
-            $stmtCli->execute([$rutClean, strtoupper(trim($rutRaw))]);
+            $stmtCli->execute([$qRaw, $likeText, $likePhone, $likePhone, $qDigits, $qDigits, strtoupper($qRaw), $qRaw]);
             $cli = $stmtCli->fetch();
             if (!$cli) {
                 echo json_encode(['found' => false, 'pedidos' => []]);
@@ -328,28 +368,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
                 }
             }
 
-            // Caso 3: No hay cliente_id y NO se envió RUT, pero SÍ se envió Nombre
-            if (!$cliente_id && empty($rut) && !empty($nombreIngresado)) {
-                $stmtCliNom = $pdo->prepare("SELECT id, rut FROM clientes WHERE LOWER(TRIM(nombre)) = LOWER(?) LIMIT 1");
-                $stmtCliNom->execute([$nombreIngresado]);
-                $cliPorNom = $stmtCliNom->fetch(PDO::FETCH_ASSOC);
+            // Caso 3: No hay cliente_id y NO se envió RUT, pero SÍ se envió Nombre o Teléfono
+            if (!$cliente_id && empty($rut) && (!empty($nombreIngresado) || !empty($telefono))) {
+                $cliPorNom = null;
+                if (!empty($nombreIngresado)) {
+                    $stmtCliNom = $pdo->prepare("SELECT id, rut, telefono FROM clientes WHERE LOWER(TRIM(nombre)) = LOWER(?) LIMIT 1");
+                    $stmtCliNom->execute([$nombreIngresado]);
+                    $cliPorNom = $stmtCliNom->fetch(PDO::FETCH_ASSOC);
+                }
+                if (!$cliPorNom && !empty($telefono)) {
+                    $telDigits = preg_replace('/[^0-9]/', '', $telefono);
+                    if (strlen($telDigits) >= 6) {
+                        $stmtCliTel = $pdo->prepare("SELECT id, rut, telefono FROM clientes WHERE REPLACE(REPLACE(REPLACE(telefono, '+', ''), ' ', ''), '-', '') LIKE ? LIMIT 1");
+                        $stmtCliTel->execute(["%" . $telDigits . "%"]);
+                        $cliPorNom = $stmtCliTel->fetch(PDO::FETCH_ASSOC);
+                    }
+                }
                 if ($cliPorNom) {
                     $cliente_id = $cliPorNom['id'];
                     $rut = $cliPorNom['rut'];
                 } else {
-                    // Nuevo cliente registrado solo con nombre -> agregar a cartera de clientes
+                    // Nuevo cliente registrado solo con nombre y WhatsApp -> agregar a cartera de clientes
                     $randDigits = rand(10000000, 99999999);
-                    $dummyRut = "EX-" . substr($randDigits, 0, 7) . "-K";
+                    $dummyRut = "C-" . substr($randDigits, 0, 7) . "-K";
                     $dummy_email = "express_" . $randDigits . "@laromana.cl";
+                    $nombreNuevo = !empty($nombreIngresado) ? $nombreIngresado : ('Cliente ' . ($telefono ?: substr($randDigits, 0, 4)));
                     $stmtIns = $pdo->prepare("INSERT INTO clientes (rut, nombre, telefono, email, cortes_acumulados) VALUES (?, ?, ?, ?, 0)");
-                    $stmtIns->execute([$dummyRut, $nombreIngresado, $telefono, $dummy_email]);
+                    $stmtIns->execute([$dummyRut, $nombreNuevo, $telefono, $dummy_email]);
                     $cliente_id = $pdo->lastInsertId();
                     $rut = $dummyRut;
                 }
             }
 
             if (!$cliente_id) {
-                echo json_encode(["status" => "error", "error" => "Debes indicar el RUT o el Nombre del cliente para agendar."]);
+                echo json_encode(["status" => "error", "error" => "Debes indicar tu Nombre y Apellido para agendar la cita."]);
                 break;
             }
 
@@ -363,9 +415,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
                 }
             }
 
-            // Si el cliente ya existe y nos envía teléfono nuevo o faltante, lo actualizamos
-            if (!empty($telefono)) {
-                $stmtUpd = $pdo->prepare("UPDATE clientes SET telefono = ? WHERE id = ? AND (telefono IS NULL OR telefono = '')");
+            // Si el cliente ya existe y nos envía teléfono nuevo, lo actualizamos
+            if (!empty($telefono) && $cliente_id) {
+                $stmtUpd = $pdo->prepare("UPDATE clientes SET telefono = ? WHERE id = ?");
                 $stmtUpd->execute([$telefono, $cliente_id]);
             }
 
@@ -463,7 +515,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
                 $total = max(0, $subtotalCalc - $descuento);
             }
 
-            if (!$cliente_id && !empty($rut)) {
+            if (!$cliente_id && !empty($nombre) && stripos($nombre, 'Cliente Mostrador') === false) {
+                $stmtCliNom = $pdo->prepare("SELECT id, rut, nombre, telefono, email FROM clientes WHERE LOWER(TRIM(nombre)) = LOWER(?) LIMIT 1");
+                $stmtCliNom->execute([$nombre]);
+                $cliPorNom = $stmtCliNom->fetch();
+                if ($cliPorNom) {
+                    $cliente_id = $cliPorNom['id'];
+                    $rut = $cliPorNom['rut'];
+                    if (!empty($telefono) && empty($cliPorNom['telefono'])) {
+                        $pdo->prepare("UPDATE clientes SET telefono = ? WHERE id = ?")->execute([$telefono, $cliente_id]);
+                    }
+                } elseif (empty($rut) || $rut === '11.111.111-1') {
+                    $randDigits = rand(10000000, 99999999);
+                    $dummyRut = "C-" . substr($randDigits, 0, 7) . "-K";
+                    $emailFinal = !empty($email) ? $email : ("cliente_" . $randDigits . "@laromana.cl");
+                    $hash = password_hash('123456', PASSWORD_DEFAULT);
+                    $stmtIns = $pdo->prepare("INSERT INTO clientes (rut, nombre, telefono, email, password_hash) VALUES (?, ?, ?, ?, ?)");
+                    $stmtIns->execute([$dummyRut, $nombre, $telefono, $emailFinal, $hash]);
+                    $cliente_id = $pdo->lastInsertId();
+                    $rut = $dummyRut;
+                }
+            }
+
+            if (!$cliente_id && !empty($rut) && $rut !== '11.111.111-1') {
                 $rutClean = strtoupper(preg_replace('/[^0-9K]/i', '', $rut));
                 $stmtCli = $pdo->prepare("SELECT id, nombre, telefono, email FROM clientes WHERE REPLACE(REPLACE(UPPER(rut), '.', ''), '-', '') = ? OR UPPER(rut) = ? LIMIT 1");
                 $stmtCli->execute([$rutClean, strtoupper(trim($rut))]);
@@ -480,18 +554,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
                     $emailFinal = !empty($email) ? $email : ("cliente_" . preg_replace('/[^0-9kK]/', '', $rut) . "@laromana.cl");
                     $hash = password_hash('123456', PASSWORD_DEFAULT);
                     $stmtIns = $pdo->prepare("INSERT INTO clientes (rut, nombre, telefono, email, password_hash) VALUES (?, ?, ?, ?, ?)");
-                    $stmtIns->execute([$rut, $nombreFinal, $telefono, $emailFinal, $hash]);
+                    $stmtIns->execute([substr($rut, 0, 12), $nombreFinal, $telefono, $emailFinal, $hash]);
                     $cliente_id = $pdo->lastInsertId();
                     $nombre = $nombreFinal;
                 }
             } elseif (!$cliente_id) {
-                $stmtGen = $pdo->query("SELECT id, nombre FROM clientes WHERE rut = 'CLIENTE-GENERAL' OR nombre = 'Cliente Mostrador' LIMIT 1")->fetch();
+                $stmtGen = $pdo->query("SELECT id, nombre FROM clientes WHERE rut IN ('MOSTRADOR-1', '11.111.111-1') OR nombre LIKE 'Cliente Mostrador%' LIMIT 1")->fetch();
                 if ($stmtGen) {
                     $cliente_id = $stmtGen['id'];
                     $nombre = !empty($nombre) ? $nombre : $stmtGen['nombre'];
                 } else {
                     $hash = password_hash('123456', PASSWORD_DEFAULT);
-                    $stmtIns = $pdo->prepare("INSERT INTO clientes (rut, nombre, email, password_hash) VALUES ('CLIENTE-GENERAL', 'Cliente Mostrador', 'mostrador@laromana.cl', ?)");
+                    $stmtIns = $pdo->prepare("INSERT INTO clientes (rut, nombre, email, password_hash) VALUES ('MOSTRADOR-1', 'Cliente Mostrador', 'mostrador@laromana.cl', ?)");
                     $stmtIns->execute([$hash]);
                     $cliente_id = $pdo->lastInsertId();
                     $nombre = 'Cliente Mostrador';
@@ -561,6 +635,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         case 'nuevo_pedido':
             $cliente_id = $data['cliente_id'] ?? null;
             $rut = isset($data['rut']) ? trim($data['rut']) : null;
+            $nombrePed = isset($data['nombre']) ? trim($data['nombre']) : '';
             $telefono = isset($data['telefono']) ? trim($data['telefono']) : null;
             
             if (!$cliente_id && !empty($rut)) {
@@ -569,7 +644,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
                 $stmtCli->execute([$rutClean, strtoupper(trim($rut))]);
                 $cliente_id = $stmtCli->fetchColumn();
                 if (!$cliente_id) {
-                    $nombre = !empty($data['nombre']) ? trim($data['nombre']) : 'Cliente ' . substr($rut, 0, 8);
+                    $nombre = !empty($nombrePed) ? $nombrePed : 'Cliente ' . substr($rut, 0, 8);
                     $email = $data['email'] ?? ("cliente_" . preg_replace('/[^0-9kK]/', '', $rut) . "@laromana.cl");
                     $stmtIns = $pdo->prepare("INSERT INTO clientes (rut, nombre, telefono, email) VALUES (?, ?, ?, ?)");
                     $stmtIns->execute([$rut, $nombre, $telefono, $email]);
@@ -577,13 +652,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
                 }
             }
 
+            if (!$cliente_id && !empty($nombrePed)) {
+                $stmtCliNom = $pdo->prepare("SELECT id FROM clientes WHERE LOWER(TRIM(nombre)) = LOWER(?) LIMIT 1");
+                $stmtCliNom->execute([$nombrePed]);
+                $cliente_id = $stmtCliNom->fetchColumn();
+                if (!$cliente_id) {
+                    $randDigits = rand(10000000, 99999999);
+                    $dummyRut = "C-" . substr($randDigits, 0, 7) . "-K";
+                    $email = $data['email'] ?? ("cliente_" . $randDigits . "@laromana.cl");
+                    $stmtIns = $pdo->prepare("INSERT INTO clientes (rut, nombre, telefono, email) VALUES (?, ?, ?, ?)");
+                    $stmtIns->execute([$dummyRut, $nombrePed, $telefono, $email]);
+                    $cliente_id = $pdo->lastInsertId();
+                }
+            }
+
             if (!$cliente_id) {
-                echo json_encode(["error" => "Cliente no especificado (RUT requerido)"]);
+                echo json_encode(["error" => "Debes ingresar tu Nombre y Apellido para emitir tu ticket."]);
                 break;
             }
 
-            if (!empty($telefono)) {
-                $stmtUpd = $pdo->prepare("UPDATE clientes SET telefono = ? WHERE id = ? AND (telefono IS NULL OR telefono = '')");
+            if (!empty($telefono) && $cliente_id) {
+                $stmtUpd = $pdo->prepare("UPDATE clientes SET telefono = ? WHERE id = ?");
                 $stmtUpd->execute([$telefono, $cliente_id]);
             }
 

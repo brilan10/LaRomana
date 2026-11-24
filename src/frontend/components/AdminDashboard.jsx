@@ -978,30 +978,23 @@ export default function AdminDashboard({ session, logout }) {
     setShowVentaCatalogoModal(true);
   };
 
-  const handleRutChangeVenta = async (rawVal) => {
-    const formatted = formatRut(rawVal);
-    setVentaCatalogoForm(prev => ({ ...prev, rut: formatted }));
-
-    const clean = rawVal.replace(/[^0-9kK]/g, '');
-    if (clean.length >= 2) {
+  const buscarClienteVenta = async (rawVal) => {
+    const qTrim = (rawVal || '').trim();
+    if (qTrim.length >= 2) {
       setBuscandoClienteVenta(true);
       try {
-        const resp = await fetch(`${API_URL}/api.php?action=search_clientes&q=${encodeURIComponent(clean)}`);
+        const resp = await fetch(`${API_URL}/api.php?action=search_clientes&q=${encodeURIComponent(qTrim)}`);
         const data = await resp.json();
         if (Array.isArray(data) && data.length > 0) {
           setSugerenciasVentaRut(data);
           setShowDropdownVentaRut(true);
 
-          const exact = data.find(c => {
-            const cClean = (c.rut || '').replace(/[^0-9kK]/gi, '').toUpperCase();
-            return cClean === clean.toUpperCase();
-          });
-
+          const exact = data.find(c => (c.nombre || '').trim().toLowerCase() === qTrim.toLowerCase());
           if (exact) {
             setClienteVentaEncontrado(exact);
             setVentaCatalogoForm(prev => ({
               ...prev,
-              rut: exact.rut || formatted,
+              rut: exact.rut || prev.rut,
               nombre: exact.nombre || prev.nombre,
               telefono: exact.telefono || prev.telefono || '',
               email: exact.email || prev.email || '',
@@ -1031,11 +1024,21 @@ export default function AdminDashboard({ session, logout }) {
     }
   };
 
+  const handleNombreChangeVenta = (rawVal) => {
+    setVentaCatalogoForm(prev => ({ ...prev, nombre: rawVal }));
+    buscarClienteVenta(rawVal);
+  };
+
+  const handleRutChangeVenta = (rawVal) => {
+    setVentaCatalogoForm(prev => ({ ...prev, nombre: rawVal }));
+    buscarClienteVenta(rawVal);
+  };
+
   const seleccionarSugerenciaVenta = (cli) => {
     setVentaCatalogoForm(prev => ({
       ...prev,
-      rut: cli.rut,
-      nombre: cli.nombre,
+      rut: cli.rut || '',
+      nombre: cli.nombre || '',
       telefono: cli.telefono || '',
       email: cli.email || '',
       cliente_id: cli.id
@@ -1048,13 +1051,13 @@ export default function AdminDashboard({ session, logout }) {
   const setClienteMostradorVenta = () => {
     setVentaCatalogoForm(prev => ({
       ...prev,
-      rut: '11.111.111-1',
-      nombre: 'Cliente Mostrador / General',
+      rut: '',
+      nombre: 'Cliente Mostrador',
       telefono: '',
       email: 'mostrador@laromana.cl',
       cliente_id: null
     }));
-    setClienteVentaEncontrado({ nombre: 'Cliente Mostrador / General', rut: '11.111.111-1' });
+    setClienteVentaEncontrado({ nombre: 'Cliente Mostrador' });
     setSugerenciasVentaRut([]);
     setShowDropdownVentaRut(false);
   };
@@ -1329,8 +1332,8 @@ export default function AdminDashboard({ session, logout }) {
 
   const handleCrearCliente = async (e) => {
     e.preventDefault();
-    if (!nuevoClienteForm.rut || !nuevoClienteForm.nombre) {
-      showToast('El RUT y Nombre son obligatorios', 'error');
+    if (!nuevoClienteForm.nombre || !nuevoClienteForm.nombre.trim()) {
+      showToast('El Nombre y Apellido es obligatorio', 'error');
       return;
     }
     setGuardandoCliente(true);
@@ -1639,8 +1642,8 @@ export default function AdminDashboard({ session, logout }) {
   const handleAgendarCita = async (e, abrirCobroInmediato = false) => {
     if (e && e.preventDefault) e.preventDefault();
     const barberoIdFinal = nuevaCitaForm.trabajador_id || (trabajadores[0]?.id || '');
-    if (!nuevaCitaForm.rut || !nuevaCitaForm.nombre || !barberoIdFinal) {
-        showToast("RUT, nombre y barbero son obligatorios.", "error");
+    if (!nuevaCitaForm.nombre || !nuevaCitaForm.nombre.trim() || !barberoIdFinal) {
+        showToast("El Nombre y Apellido del cliente y el barbero son obligatorios.", "error");
         return;
     }
     
@@ -1652,7 +1655,7 @@ export default function AdminDashboard({ session, logout }) {
     const descVal = Number(nuevaCitaForm.descuento) || 0;
 
     const payload = {
-        rut: nuevaCitaForm.rut.trim(),
+        cliente_id: nuevaCitaForm.cliente_id || null,
         nombre: nuevaCitaForm.nombre.trim(),
         telefono: nuevaCitaForm.telefono ? nuevaCitaForm.telefono.trim() : null,
         fecha: fechaUso,
@@ -1661,6 +1664,7 @@ export default function AdminDashboard({ session, logout }) {
         servicios: nuevaCitaForm.servicio_id ? [nuevaCitaForm.servicio_id] : [],
         monto: subtotalCalculado,
         marcar_pagada: esPagada,
+        es_staff: true,
         metodo_pago: nuevaCitaForm.metodo_pago || 'Efectivo',
         descuento: descVal
     };
@@ -2102,8 +2106,8 @@ export default function AdminDashboard({ session, logout }) {
     margin: isCompact ? '2px auto' : '0'
   });
 
-  const tableHeaderStyle = { padding: '15px', textAlign: 'left', color: 'var(--text-secondary)', borderBottom: '1px solid #333', fontSize: '0.9rem', textTransform: 'uppercase' };
-  const tableCellStyle = { padding: '15px', borderBottom: '1px solid #222', color: '#eee', verticalAlign: 'middle' };
+  const tableHeaderStyle = { padding: isMobile ? '10px 8px' : '15px', textAlign: 'left', color: 'var(--text-secondary)', borderBottom: '1px solid #333', fontSize: isMobile ? '0.76rem' : '0.9rem', textTransform: 'uppercase' };
+  const tableCellStyle = { padding: isMobile ? '10px 8px' : '15px', borderBottom: '1px solid #222', color: '#eee', verticalAlign: 'middle', fontSize: isMobile ? '0.82rem' : '0.9rem' };
 
   const guardarComisiones = async () => {
     await fetch(`${API_URL}/admin_api.php?action=configurar_comisiones_dia`, {
@@ -2488,13 +2492,14 @@ export default function AdminDashboard({ session, logout }) {
               {/* Ficha Rápida de Cliente */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                 <div style={{ position: 'relative' }}>
-                  <label style={{ fontSize: '0.78rem', color: '#aaa', display: 'block', marginBottom: '3px' }}>RUT del Cliente:</label>
+                  <label style={{ fontSize: '0.78rem', color: '#aaa', display: 'block', marginBottom: '3px' }}>👤 Nombre y Apellido del Cliente:</label>
                   <input 
                     type="text" 
                     className="input-field" 
-                    placeholder="Ej: 12345678-9 (o busca por RUT)" 
-                    value={ventaCatalogoForm.rut} 
-                    onChange={e => handleRutChangeVenta(e.target.value)}
+                    placeholder="Escribe el nombre para buscar o registrar" 
+                    value={ventaCatalogoForm.nombre} 
+                    onChange={e => handleNombreChangeVenta(e.target.value)}
+                    onFocus={() => sugerenciasVentaRut.length > 0 && setShowDropdownVentaRut(true)}
                     style={{ margin: 0, fontSize: '0.85rem' }} 
                   />
                   {showDropdownVentaRut && sugerenciasVentaRut.length > 0 && (
@@ -2503,39 +2508,25 @@ export default function AdminDashboard({ session, logout }) {
                         <div 
                           key={cli.id} 
                           onClick={() => seleccionarSugerenciaVenta(cli)} 
-                          style={{ padding: '8px 10px', cursor: 'pointer', borderBottom: '1px solid rgba(255,255,255,0.06)', fontSize: '0.82rem' }}
+                          style={{ padding: '9px 12px', cursor: 'pointer', borderBottom: '1px solid rgba(255,255,255,0.06)', fontSize: '0.85rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
                         >
-                          <strong style={{ color: '#fff' }}>{cli.nombre}</strong>
-                          <div style={{ color: '#888', fontSize: '0.74rem' }}>{cli.rut} • {cli.telefono}</div>
+                          <strong style={{ color: '#fff' }}>👤 {cli.nombre}</strong>
                         </div>
                       ))}
                     </div>
                   )}
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '8px' }}>
-                  <div>
-                    <label style={{ fontSize: '0.78rem', color: '#aaa', display: 'block', marginBottom: '3px' }}>Nombre:</label>
-                    <input 
-                      type="text" 
-                      className="input-field" 
-                      placeholder="Nombre del cliente" 
-                      value={ventaCatalogoForm.nombre} 
-                      onChange={e => setVentaCatalogoForm({...ventaCatalogoForm, nombre: e.target.value})}
-                      style={{ margin: 0, fontSize: '0.85rem' }} 
-                    />
-                  </div>
-                  <div>
-                    <label style={{ fontSize: '0.78rem', color: '#aaa', display: 'block', marginBottom: '3px' }}>Teléfono:</label>
-                    <input 
-                      type="text" 
-                      className="input-field" 
-                      placeholder="+569..." 
-                      value={ventaCatalogoForm.telefono} 
-                      onChange={e => setVentaCatalogoForm({...ventaCatalogoForm, telefono: e.target.value})}
-                      style={{ margin: 0, fontSize: '0.85rem' }} 
-                    />
-                  </div>
+                <div>
+                  <label style={{ fontSize: '0.78rem', color: '#aaa', display: 'block', marginBottom: '3px' }}>📱 WhatsApp / Teléfono:</label>
+                  <input 
+                    type="text" 
+                    className="input-field" 
+                    placeholder="+569..." 
+                    value={ventaCatalogoForm.telefono} 
+                    onChange={e => setVentaCatalogoForm({...ventaCatalogoForm, telefono: e.target.value})}
+                    style={{ margin: 0, fontSize: '0.85rem' }} 
+                  />
                 </div>
               </div>
 
@@ -3160,8 +3151,8 @@ export default function AdminDashboard({ session, logout }) {
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
             <thead>
               <tr style={{ background: 'rgba(255,255,255,0.04)' }}>
-                <th style={tableHeaderStyle}>Cliente / RUT</th>
-                <th style={tableHeaderStyle}>Contacto</th>
+                <th style={tableHeaderStyle}>Cliente</th>
+                <th style={tableHeaderStyle}>WhatsApp / Contacto</th>
                 <th style={{ ...tableHeaderStyle, textAlign: 'center' }}>Cortes & Meta ({metaCortesPremio})</th>
                 <th style={tableHeaderStyle}>Notas CRM</th>
                 <th style={{ ...tableHeaderStyle, textAlign: 'center' }}>Acciones y Regalo</th>
@@ -3181,7 +3172,7 @@ export default function AdminDashboard({ session, logout }) {
                         <span style={{ fontSize: '1.2rem' }}>👤</span>
                         <div>
                           <div style={{ color: '#fff' }}>{c.nombre}</div>
-                          <small style={{ color: 'var(--gold-jewel)', fontSize: '0.78rem' }}>{c.rut}</small>
+                          {c.telefono && <small style={{ color: 'var(--gold-jewel)', fontSize: '0.78rem' }}>📱 {c.telefono}</small>}
                         </div>
                       </div>
                     </td>
@@ -3411,7 +3402,7 @@ export default function AdminDashboard({ session, logout }) {
       const esPasadoDia = fechaCalendario < hoyStr;
 
       return (
-        <div style={{ display: 'grid', gridTemplateColumns: `80px repeat(${trabajadoresFiltrados.length}, minmax(170px, 1fr))`, gap: '10px', minWidth: '700px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: isMobile ? `52px repeat(${trabajadoresFiltrados.length}, minmax(138px, 1fr))` : `80px repeat(${trabajadoresFiltrados.length}, minmax(170px, 1fr))`, gap: isMobile ? '6px' : '10px', minWidth: isMobile ? (trabajadoresFiltrados.length <= 1 ? '100%' : `${trabajadoresFiltrados.length * 145 + 55}px`) : '700px' }}>
           {/* Header */}
           <div style={{ fontWeight: 'bold', color: 'var(--text-secondary)', textAlign: 'right', paddingRight: '12px', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', fontSize: '0.85rem' }}>
             HORA
@@ -3990,10 +3981,56 @@ export default function AdminDashboard({ session, logout }) {
 
           </div>
 
+          {/* Selector Rápido de Barbero en Móvil */}
+          {isMobile && trabajadores.length > 0 && (
+            <div style={{ display: 'flex', gap: '6px', overflowX: 'auto', paddingBottom: '4px', WebkitOverflowScrolling: 'touch' }}>
+              <button
+                type="button"
+                onClick={() => setFiltroBarberoCal('')}
+                style={{
+                  padding: '6px 12px',
+                  borderRadius: '20px',
+                  border: filtroBarberoCal === '' ? '1.5px solid var(--gold-jewel)' : '1px solid rgba(255,255,255,0.15)',
+                  background: filtroBarberoCal === '' ? 'var(--gold-jewel)' : 'rgba(255,255,255,0.05)',
+                  color: filtroBarberoCal === '' ? '#000' : '#ddd',
+                  fontWeight: 'bold',
+                  fontSize: '0.78rem',
+                  whiteSpace: 'nowrap',
+                  cursor: 'pointer'
+                }}
+              >
+                💈 Todos
+              </button>
+              {trabajadores.map(t => {
+                const activeB = String(filtroBarberoCal) === String(t.id);
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setFiltroBarberoCal(String(t.id))}
+                    style={{
+                      padding: '6px 12px',
+                      borderRadius: '20px',
+                      border: activeB ? '1.5px solid var(--gold-jewel)' : '1px solid rgba(255,255,255,0.15)',
+                      background: activeB ? 'var(--gold-jewel)' : 'rgba(255,255,255,0.05)',
+                      color: activeB ? '#000' : '#ddd',
+                      fontWeight: 'bold',
+                      fontSize: '0.78rem',
+                      whiteSpace: 'nowrap',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    ✂️ {t.nombre}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
         </div>
 
         {/* Main Grid Viewport */}
-        <div style={{ background: 'rgba(20, 20, 20, 0.75)', backdropFilter: 'blur(10px)', borderRadius: '14px', border: '1px solid #333', overflowX: 'auto', padding: '18px' }}>
+        <div style={{ background: 'rgba(20, 20, 20, 0.75)', backdropFilter: 'blur(10px)', borderRadius: '14px', border: '1px solid #333', overflowX: 'auto', padding: isMobile ? '10px 8px' : '18px' }}>
           {vistaCalendario === 'dia' && renderGridDia()}
           {vistaCalendario === 'semana' && renderGridSemana()}
           {vistaCalendario === 'mes' && renderGridMes()}
@@ -4005,79 +4042,93 @@ export default function AdminDashboard({ session, logout }) {
 
   // --- RENDERERS ---
   const renderDashboard = () => (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '30px', animation: 'fadeIn 0.3s ease-in' }}>
-      <h2 style={{ margin: 0, color: 'var(--gold-jewel)' }}>Vista General</h2>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? '18px' : '30px', animation: 'fadeIn 0.3s ease-in' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+        <h2 style={{ margin: 0, color: 'var(--gold-jewel)' }}>Vista General</h2>
+        {isMobile && (
+          <button
+            type="button"
+            className="btn-primary"
+            style={{ padding: '8px 14px', fontSize: '0.82rem', fontWeight: 'bold' }}
+            onClick={() => { setTab('calendario'); abrirModalNuevaCita(fechaCalendario); }}
+          >
+            ➕ Agendar Cita
+          </button>
+        )}
+      </div>
       
       {/* Metrics Row Hoy */}
-      <div style={{ display: 'flex', gap: '20px', flexWrap: 'wrap' }}>
-        <div style={{ flex: 1, minWidth: '220px', background: 'linear-gradient(135deg, rgba(212, 175, 55, 0.15), rgba(0,0,0,0.5))', backdropFilter: 'blur(10px)', padding: '25px', border: '1px solid var(--gold-jewel)', borderRadius: '12px' }}>
-          <div style={{ color: 'var(--gold-jewel)', fontSize: '0.85rem', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '10px' }}>Ingresos Brutos (Hoy)</div>
-          <div style={{ fontSize: '2.5rem', fontWeight: 'bold' }}>${Number(metrics.ingresos_totales).toLocaleString('es-CL')}</div>
-          <div style={{ fontSize: '0.85rem', color: '#888', marginTop: '10px' }}>Tienda + Cortes completados</div>
+      <div style={{ display: isMobile ? 'grid' : 'flex', gridTemplateColumns: isMobile ? '1fr 1fr' : undefined, gap: isMobile ? '10px' : '20px', flexWrap: 'wrap' }}>
+        <div style={{ flex: 1, minWidth: isMobile ? '0' : '220px', background: 'linear-gradient(135deg, rgba(212, 175, 55, 0.15), rgba(0,0,0,0.5))', backdropFilter: 'blur(10px)', padding: isMobile ? '14px 12px' : '25px', border: '1px solid var(--gold-jewel)', borderRadius: '12px' }}>
+          <div style={{ color: 'var(--gold-jewel)', fontSize: isMobile ? '0.72rem' : '0.85rem', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '6px' }}>Ingresos Brutos (Hoy)</div>
+          <div style={{ fontSize: isMobile ? '1.35rem' : '2.5rem', fontWeight: 'bold' }}>${Number(metrics.ingresos_totales).toLocaleString('es-CL')}</div>
+          <div style={{ fontSize: isMobile ? '0.72rem' : '0.85rem', color: '#888', marginTop: '6px' }}>Tienda + Cortes</div>
         </div>
-        <div style={{ flex: 1, minWidth: '220px', background: 'rgba(26, 26, 26, 0.6)', backdropFilter: 'blur(10px)', padding: '25px', border: '1px solid #333', borderRadius: '12px' }}>
-          <div style={{ color: '#aaa', fontSize: '0.85rem', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '10px' }}>Citas Atendidas</div>
-          <div style={{ fontSize: '2.5rem', fontWeight: 'bold' }}>{metrics.citas_atendidas}</div>
-          <div style={{ fontSize: '0.85rem', color: 'var(--green-emerald-light)', marginTop: '10px' }}>Hoy</div>
+        <div style={{ flex: 1, minWidth: isMobile ? '0' : '220px', background: 'rgba(26, 26, 26, 0.6)', backdropFilter: 'blur(10px)', padding: isMobile ? '14px 12px' : '25px', border: '1px solid #333', borderRadius: '12px' }}>
+          <div style={{ color: '#aaa', fontSize: isMobile ? '0.72rem' : '0.85rem', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '6px' }}>Citas Atendidas</div>
+          <div style={{ fontSize: isMobile ? '1.35rem' : '2.5rem', fontWeight: 'bold' }}>{metrics.citas_atendidas}</div>
+          <div style={{ fontSize: isMobile ? '0.72rem' : '0.85rem', color: 'var(--green-emerald-light)', marginTop: '6px' }}>Hoy</div>
         </div>
-        <div style={{ flex: 1, minWidth: '220px', background: 'rgba(26, 26, 26, 0.6)', backdropFilter: 'blur(10px)', padding: '25px', border: '1px solid #333', borderRadius: '12px' }}>
-          <div style={{ color: '#aaa', fontSize: '0.85rem', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '10px' }}>Ventas Tienda</div>
-          <div style={{ fontSize: '2.5rem', fontWeight: 'bold' }}>${Number(metrics.ventas_tienda).toLocaleString('es-CL')}</div>
-          <div style={{ fontSize: '0.85rem', color: '#888', marginTop: '10px' }}>{metrics.total_pedidos} Pedidos procesados</div>
+        <div style={{ flex: 1, minWidth: isMobile ? '0' : '220px', background: 'rgba(26, 26, 26, 0.6)', backdropFilter: 'blur(10px)', padding: isMobile ? '14px 12px' : '25px', border: '1px solid #333', borderRadius: '12px' }}>
+          <div style={{ color: '#aaa', fontSize: isMobile ? '0.72rem' : '0.85rem', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '6px' }}>Ventas Tienda</div>
+          <div style={{ fontSize: isMobile ? '1.35rem' : '2.5rem', fontWeight: 'bold' }}>${Number(metrics.ventas_tienda).toLocaleString('es-CL')}</div>
+          <div style={{ fontSize: isMobile ? '0.72rem' : '0.85rem', color: '#888', marginTop: '6px' }}>{metrics.total_pedidos} Pedidos</div>
         </div>
-        <div style={{ flex: 1, minWidth: '220px', background: 'rgba(26, 26, 26, 0.6)', backdropFilter: 'blur(10px)', padding: '25px', border: '1px solid #333', borderRadius: '12px' }}>
-          <div style={{ color: '#aaa', fontSize: '0.85rem', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '10px' }}>Decants Entregados</div>
-          <div style={{ fontSize: '2.5rem', fontWeight: 'bold', color: 'var(--gold-jewel)' }}>{metrics.decants_mes}</div>
-          <div style={{ fontSize: '0.85rem', color: '#888', marginTop: '10px' }}>Premios VIP de este mes</div>
+        <div style={{ flex: 1, minWidth: isMobile ? '0' : '220px', background: 'rgba(26, 26, 26, 0.6)', backdropFilter: 'blur(10px)', padding: isMobile ? '14px 12px' : '25px', border: '1px solid #333', borderRadius: '12px' }}>
+          <div style={{ color: '#aaa', fontSize: isMobile ? '0.72rem' : '0.85rem', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '6px' }}>Decants Entregados</div>
+          <div style={{ fontSize: isMobile ? '1.35rem' : '2.5rem', fontWeight: 'bold', color: 'var(--gold-jewel)' }}>{metrics.decants_mes}</div>
+          <div style={{ fontSize: isMobile ? '0.72rem' : '0.85rem', color: '#888', marginTop: '6px' }}>Premios VIP mes</div>
         </div>
       </div>
 
       {/* Monthly Metrics Row */}
-      <div style={{ display: 'flex', gap: '20px', flexWrap: 'wrap' }}>
-        <div style={{ flex: 1, minWidth: '220px', background: 'rgba(26, 26, 26, 0.6)', backdropFilter: 'blur(10px)', padding: '25px', border: '1px solid #333', borderRadius: '12px' }}>
-          <div style={{ color: 'var(--green-emerald-light)', fontSize: '0.85rem', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '10px' }}>Ingresos del Mes</div>
-          <div style={{ fontSize: '2.5rem', fontWeight: 'bold' }}>${Number(metrics.ingresos_mes || 0).toLocaleString('es-CL')}</div>
-          <div style={{ fontSize: '0.85rem', color: '#888', marginTop: '10px' }}>Tienda + Cortes (Mes actual)</div>
+      <div style={{ display: isMobile ? 'grid' : 'flex', gridTemplateColumns: isMobile ? '1fr' : undefined, gap: isMobile ? '10px' : '20px', flexWrap: 'wrap' }}>
+        <div style={{ flex: 1, minWidth: isMobile ? '0' : '220px', background: 'rgba(26, 26, 26, 0.6)', backdropFilter: 'blur(10px)', padding: isMobile ? '14px 16px' : '25px', border: '1px solid #333', borderRadius: '12px' }}>
+          <div style={{ color: 'var(--green-emerald-light)', fontSize: isMobile ? '0.75rem' : '0.85rem', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '6px' }}>Ingresos del Mes</div>
+          <div style={{ fontSize: isMobile ? '1.6rem' : '2.5rem', fontWeight: 'bold' }}>${Number(metrics.ingresos_mes || 0).toLocaleString('es-CL')}</div>
+          <div style={{ fontSize: '0.8rem', color: '#888', marginTop: '6px' }}>Tienda + Cortes (Mes actual)</div>
         </div>
-        <div style={{ flex: 1, minWidth: '220px', background: 'rgba(26, 26, 26, 0.6)', backdropFilter: 'blur(10px)', padding: '25px', border: '1px solid #333', borderRadius: '12px' }}>
-          <div style={{ color: 'var(--gold-jewel)', fontSize: '0.85rem', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '10px' }}>Barbero del Mes</div>
-          <div style={{ fontSize: '1.8rem', fontWeight: 'bold', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{metrics.top_barbero || '-'}</div>
-          <div style={{ fontSize: '0.85rem', color: '#888', marginTop: '10px' }}>{metrics.top_barbero_cortes || 0} cortes completados</div>
-        </div>
-        <div style={{ flex: 1, minWidth: '220px', background: 'rgba(26, 26, 26, 0.6)', backdropFilter: 'blur(10px)', padding: '25px', border: '1px solid #333', borderRadius: '12px' }}>
-          <div style={{ color: '#aaa', fontSize: '0.85rem', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '10px' }}>Cliente del Mes</div>
-          <div style={{ fontSize: '1.8rem', fontWeight: 'bold', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{metrics.top_cliente || '-'}</div>
-          <div style={{ fontSize: '0.85rem', color: '#888', marginTop: '10px' }}>{metrics.top_cliente_citas || 0} visitas este mes</div>
+        <div style={{ display: isMobile ? 'grid' : 'contents', gridTemplateColumns: isMobile ? '1fr 1fr' : undefined, gap: isMobile ? '10px' : undefined }}>
+          <div style={{ flex: 1, minWidth: isMobile ? '0' : '220px', background: 'rgba(26, 26, 26, 0.6)', backdropFilter: 'blur(10px)', padding: isMobile ? '14px 12px' : '25px', border: '1px solid #333', borderRadius: '12px' }}>
+            <div style={{ color: 'var(--gold-jewel)', fontSize: isMobile ? '0.72rem' : '0.85rem', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '6px' }}>Barbero del Mes</div>
+            <div style={{ fontSize: isMobile ? '1.15rem' : '1.8rem', fontWeight: 'bold', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{metrics.top_barbero || '-'}</div>
+            <div style={{ fontSize: isMobile ? '0.72rem' : '0.85rem', color: '#888', marginTop: '6px' }}>{metrics.top_barbero_cortes || 0} cortes</div>
+          </div>
+          <div style={{ flex: 1, minWidth: isMobile ? '0' : '220px', background: 'rgba(26, 26, 26, 0.6)', backdropFilter: 'blur(10px)', padding: isMobile ? '14px 12px' : '25px', border: '1px solid #333', borderRadius: '12px' }}>
+            <div style={{ color: '#aaa', fontSize: isMobile ? '0.72rem' : '0.85rem', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '6px' }}>Cliente del Mes</div>
+            <div style={{ fontSize: isMobile ? '1.15rem' : '1.8rem', fontWeight: 'bold', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{metrics.top_cliente || '-'}</div>
+            <div style={{ fontSize: isMobile ? '0.72rem' : '0.85rem', color: '#888', marginTop: '6px' }}>{metrics.top_cliente_citas || 0} visitas</div>
+          </div>
         </div>
       </div>
 
       {/* CHART */}
-      <div style={{ background: 'rgba(26, 26, 26, 0.6)', backdropFilter: 'blur(10px)', borderRadius: '12px', border: '1px solid #333', padding: '20px', minHeight: '350px' }}>
-         <h3 style={{ margin: '0 0 20px 0', color: '#fff' }}>Ingresos Diarios (Últimos 7 días)</h3>
+      <div style={{ background: 'rgba(26, 26, 26, 0.6)', backdropFilter: 'blur(10px)', borderRadius: '12px', border: '1px solid #333', padding: isMobile ? '14px' : '20px', minHeight: isMobile ? '280px' : '350px' }}>
+         <h3 style={{ margin: '0 0 15px 0', color: '#fff', fontSize: isMobile ? '1rem' : '1.15rem' }}>Ingresos Diarios (Últimos 7 días)</h3>
          {(!chartData || !Array.isArray(chartData) || chartData.length === 0) ? (
-            <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '260px', color: '#888' }}>
+            <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '220px', color: '#888' }}>
                No hay datos registrados en los últimos 7 días.
             </div>
          ) : (
-            <div style={{ width: '100%', height: '260px' }}>
-              <ResponsiveContainer width="100%" height={260}>
-                 <LineChart data={chartData} margin={{ top: 5, right: 20, left: 20, bottom: 25 }}>
+            <div style={{ width: '100%', height: isMobile ? '220px' : '260px' }}>
+              <ResponsiveContainer width="100%" height={isMobile ? 220 : 260}>
+                 <LineChart data={chartData} margin={{ top: 5, right: 10, left: 0, bottom: 20 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#333" />
-                    <XAxis dataKey="fecha" stroke="#888" tick={{fill: '#888'}} />
-                    <YAxis stroke="#888" tick={{fill: '#888'}} tickFormatter={(value) => `$${value/1000}k`} />
+                    <XAxis dataKey="fecha" stroke="#888" tick={{fill: '#888', fontSize: isMobile ? 10 : 12}} />
+                    <YAxis stroke="#888" tick={{fill: '#888', fontSize: isMobile ? 10 : 12}} tickFormatter={(value) => `$${value/1000}k`} width={45} />
                     <Tooltip 
                        contentStyle={{ backgroundColor: '#111', border: '1px solid var(--gold-jewel)', borderRadius: '8px' }}
                        itemStyle={{ color: 'var(--gold-jewel)' }}
                        formatter={(value) => [`$${Number(value).toLocaleString('es-CL')}`, 'Ingresos']}
                     />
-                    <Line type="monotone" dataKey="total" stroke="var(--gold-jewel)" strokeWidth={3} dot={{ fill: 'var(--gold-jewel)', r: 5 }} activeDot={{ r: 8 }} />
+                    <Line type="monotone" dataKey="total" stroke="var(--gold-jewel)" strokeWidth={3} dot={{ fill: 'var(--gold-jewel)', r: 4 }} activeDot={{ r: 7 }} />
                  </LineChart>
               </ResponsiveContainer>
             </div>
          )}
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '30px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '2fr 1fr', gap: isMobile ? '18px' : '30px' }}>
         {/* Agenda Table */}
         <div style={{ background: 'rgba(26, 26, 26, 0.6)', backdropFilter: 'blur(10px)', borderRadius: '12px', border: '1px solid #333', padding: '20px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
@@ -4620,9 +4671,9 @@ export default function AdminDashboard({ session, logout }) {
       </div>
 
       {editingTrabajador && (
-         <div style={{ background: 'rgba(26, 26, 26, 0.6)', backdropFilter: 'blur(10px)', padding: '25px', borderRadius: '12px', border: '1px solid var(--gold-jewel)' }}>
+         <div style={{ background: 'rgba(26, 26, 26, 0.6)', backdropFilter: 'blur(10px)', padding: isMobile ? '16px' : '25px', borderRadius: '12px', border: '1px solid var(--gold-jewel)' }}>
            <h3 style={{ marginTop: 0, color: '#fff' }}>{editingTrabajador.id ? 'Editar' : 'Registrar'} Barbero</h3>
-           <form onSubmit={guardarTrabajador} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '15px' }}>
+           <form onSubmit={guardarTrabajador} style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: '15px' }}>
              <input className="input-field" placeholder="Nombre completo" value={editingTrabajador.nombre} onChange={e=>setEditingTrabajador({...editingTrabajador, nombre: e.target.value})} required style={{ margin: 0 }} />
              <input type="email" className="input-field" placeholder="Correo electrónico" value={editingTrabajador.email} onChange={e=>setEditingTrabajador({...editingTrabajador, email: e.target.value})} required style={{ margin: 0 }} />
              <input type="text" className="input-field" placeholder={editingTrabajador.id ? "Nueva contraseña (dejar vacío si no cambia)" : "Contraseña (Ej: 123456)"} value={editingTrabajador.password || ''} onChange={e=>setEditingTrabajador({...editingTrabajador, password: e.target.value})} required={!editingTrabajador.id} style={{ margin: 0 }} />
@@ -4663,7 +4714,7 @@ export default function AdminDashboard({ session, logout }) {
                </div>
              </div>
 
-             <div style={{ gridColumn: 'span 2', display: 'flex', gap: '15px', marginTop: '10px' }}>
+             <div style={{ gridColumn: '1 / -1', display: 'flex', gap: '15px', marginTop: '10px' }}>
                <button type="submit" className="btn-primary" style={{ flex: 1 }} disabled={subiendoFotoBarbero}>
                  {subiendoFotoBarbero ? 'Subiendo foto...' : 'Guardar'}
                </button>
@@ -4745,9 +4796,9 @@ export default function AdminDashboard({ session, logout }) {
       </div>
 
       {editingServicio && (
-         <div style={{ background: 'rgba(26, 26, 26, 0.6)', backdropFilter: 'blur(10px)', padding: '25px', borderRadius: '12px', border: '1px solid var(--gold-jewel)' }}>
+         <div style={{ background: 'rgba(26, 26, 26, 0.6)', backdropFilter: 'blur(10px)', padding: isMobile ? '16px' : '25px', borderRadius: '12px', border: '1px solid var(--gold-jewel)' }}>
            <h3 style={{ marginTop: 0, color: '#fff' }}>{editingServicio.id ? 'Editar' : 'Registrar'} Servicio</h3>
-           <form onSubmit={guardarServicio} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '15px' }}>
+           <form onSubmit={guardarServicio} style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: '15px' }}>
              <input className="input-field" placeholder="Nombre del servicio (Ej: Corte Clásico)" value={editingServicio.nombre} onChange={e=>setEditingServicio({...editingServicio, nombre: e.target.value})} required style={{ margin: 0 }} />
              <input type="number" className="input-field" placeholder="Precio ($)" value={editingServicio.precio} onChange={e=>setEditingServicio({...editingServicio, precio: e.target.value})} required style={{ margin: 0 }} />
              
@@ -4760,7 +4811,7 @@ export default function AdminDashboard({ session, logout }) {
                 Servicio Activo (Visible para clientes)
              </label>
 
-             <div style={{ gridColumn: 'span 2', display: 'flex', gap: '15px', marginTop: '10px' }}>
+             <div style={{ gridColumn: '1 / -1', display: 'flex', gap: '15px', marginTop: '10px' }}>
                <button type="submit" className="btn-primary" style={{ flex: 1 }}>Guardar</button>
                <button type="button" className="btn-outline-gold" style={{ flex: 1 }} onClick={() => setEditingServicio(null)}>Cancelar</button>
              </div>
@@ -6000,7 +6051,7 @@ export default function AdminDashboard({ session, logout }) {
           </div>
 
           {/* Grid de Gráficos */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(400px, 1fr))', gap: '20px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(auto-fit, minmax(360px, 1fr))', gap: '20px' }}>
             {customCharts.map(chart => {
               const chartData = Array.isArray(chart?.data) ? chart.data : [];
               const chartConfig = chart?.config || { title: 'Gráfico', metric: '', chartType: 'bar', startDate: '', endDate: '' };
@@ -6222,12 +6273,12 @@ export default function AdminDashboard({ session, logout }) {
             {/* Buscador Multi-campo */}
             <div style={{ position: 'relative' }}>
               <label style={{ display: 'block', fontSize: '0.78rem', color: 'var(--gold-jewel)', marginBottom: '5px', fontWeight: 'bold' }}>
-                🔍 Buscar Ticket / Cliente / RUT / Ítems
+                🔍 Buscar Ticket / Cliente / WhatsApp / Ítems
               </label>
               <div style={{ position: 'relative' }}>
                 <input 
                   type="text" 
-                  placeholder="Ej: LR-0001, Juan, 19123456, Cera..." 
+                  placeholder="Ej: LR-0001, Juan, +569, Cera..." 
                   className="input-field" 
                   style={{ width: '100%', margin: 0, paddingRight: pedidosSearch ? '30px' : '10px' }}
                   value={pedidosSearch}
@@ -6388,11 +6439,6 @@ export default function AdminDashboard({ session, logout }) {
                     {/* Cliente */}
                     <td style={{ ...tableCellStyle, verticalAlign: 'top' }}>
                       <strong style={{ fontSize: '0.95rem', color: '#fff' }}>👤 {p.cliente}</strong>
-                      {p.cliente_rut && (
-                        <div style={{ fontSize: '0.8rem', color: 'var(--gold-jewel)', marginTop: '2px' }}>
-                          🪪 RUT: {p.cliente_rut}
-                        </div>
-                      )}
                       {p.cliente_telefono && (
                         <a 
                           href={`https://wa.me/${p.cliente_telefono.replace(/\D/g, '')}?text=${encodeURIComponent(`Hola ${p.cliente}, te escribimos de La Romana respecto a tu ticket ${idFormatted}.`)}`} 
@@ -6560,29 +6606,70 @@ export default function AdminDashboard({ session, logout }) {
          />
        )}
 
-       {/* Barra Superior para Móviles */}
+       {/* Barra Superior + Pestañas Rápidas para Móviles */}
        {isMobile && (
-         <div style={{ background: 'rgba(20, 20, 20, 0.95)', backdropFilter: 'blur(12px)', borderBottom: '1px solid rgba(255,255,255,0.1)', padding: '10px 15px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', zIndex: 900, flexShrink: 0 }}>
-           <button 
-             onClick={() => setMobileSidebarOpen(!mobileSidebarOpen)}
-             style={{ background: 'rgba(212, 175, 55, 0.15)', border: '1px solid var(--gold-jewel)', color: 'var(--gold-jewel)', width: '38px', height: '38px', borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.25rem', cursor: 'pointer' }}
-             title="Abrir Menú"
-           >
-             {mobileSidebarOpen ? '✕' : '☰'}
-           </button>
-           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-             <img src="/Logo_romana_dorado.png" alt="La Romana" style={{ height: '30px', objectFit: 'contain' }} />
-             <span style={{ fontSize: '0.9rem', color: 'var(--gold-jewel)', fontWeight: 'bold', letterSpacing: '1px' }}>
-               {currentTabInfo.icon} {currentTabInfo.label}
-             </span>
+         <div style={{ background: 'rgba(18, 18, 18, 0.97)', backdropFilter: 'blur(12px)', borderBottom: '1px solid rgba(212, 175, 55, 0.25)', zIndex: 900, flexShrink: 0, display: 'flex', flexDirection: 'column' }}>
+           <div style={{ padding: '8px 12px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+             <button 
+               onClick={() => setMobileSidebarOpen(!mobileSidebarOpen)}
+               style={{ background: 'rgba(212, 175, 55, 0.15)', border: '1px solid var(--gold-jewel)', color: 'var(--gold-jewel)', width: '36px', height: '36px', borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.2rem', cursor: 'pointer' }}
+               title="Abrir Menú"
+             >
+               {mobileSidebarOpen ? '✕' : '☰'}
+             </button>
+             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+               <img src="/Logo_romana_dorado.png" alt="La Romana" style={{ height: '26px', objectFit: 'contain' }} />
+               <span style={{ fontSize: '0.88rem', color: 'var(--gold-jewel)', fontWeight: 'bold', letterSpacing: '0.5px' }}>
+                 {currentTabInfo.icon} {currentTabInfo.label}
+               </span>
+             </div>
+             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+               <BotonActualizarApp estilo="header" texto="" style={{ padding: '6px 8px' }} />
+               <button 
+                 onClick={logout}
+                 style={{ background: 'rgba(231, 76, 60, 0.12)', border: '1px solid rgba(231, 76, 60, 0.4)', borderRadius: '8px', color: '#e74c3c', fontSize: '1rem', cursor: 'pointer', padding: '5px 8px' }}
+                 title="Salir"
+               >
+                 🚪
+               </button>
+             </div>
            </div>
-           <button 
-             onClick={logout}
-             style={{ background: 'transparent', border: 'none', color: '#e74c3c', fontSize: '1.2rem', cursor: 'pointer', padding: '4px' }}
-             title="Salir"
-           >
-             🚪
-           </button>
+
+           {/* Barra Horizontal Deslizable de Pestañas Rápidas (Acceso a 1 Toque en Celular) */}
+           <div style={{ display: 'flex', gap: '6px', overflowX: 'auto', padding: '6px 10px 8px', WebkitOverflowScrolling: 'touch', borderTop: '1px solid rgba(255,255,255,0.05)' }}>
+             {navTabs.map((item) => {
+               const isActive = tab === item.id;
+               return (
+                 <button
+                   key={item.id}
+                   type="button"
+                   onClick={() => {
+                     setTab(item.id);
+                     setMobileSidebarOpen(false);
+                   }}
+                   style={{
+                     padding: '6px 12px',
+                     borderRadius: '18px',
+                     border: isActive ? '1.5px solid var(--gold-jewel)' : '1px solid rgba(255,255,255,0.12)',
+                     background: isActive ? 'linear-gradient(135deg, var(--gold-jewel), #b8860b)' : 'rgba(255,255,255,0.05)',
+                     color: isActive ? '#000' : '#ccc',
+                     fontWeight: 'bold',
+                     fontSize: '0.76rem',
+                     whiteSpace: 'nowrap',
+                     cursor: 'pointer',
+                     display: 'flex',
+                     alignItems: 'center',
+                     gap: '5px',
+                     flexShrink: 0,
+                     boxShadow: isActive ? '0 2px 10px rgba(212,175,55,0.35)' : 'none'
+                   }}
+                 >
+                   <span>{item.icon}</span>
+                   <span>{item.label}</span>
+                 </button>
+               );
+             })}
+           </div>
          </div>
        )}
 
@@ -6788,7 +6875,7 @@ export default function AdminDashboard({ session, logout }) {
                 </button>
               </div>
 
-              <form onSubmit={handleAgendarCita} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '15px' }}>
+              <form onSubmit={handleAgendarCita} style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: '15px' }}>
                 
                 {/* Fecha */}
                 <div>
@@ -6832,20 +6919,20 @@ export default function AdminDashboard({ session, logout }) {
                   </select>
                 </div>
 
-                {/* RUT con Autocompletado y Búsqueda en Vivo */}
+                {/* Nombre y Apellido con Autocompletado y Búsqueda en Vivo */}
                 <div style={{ position: 'relative' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
                     <label style={{ fontSize: '0.82rem', color: clienteCitaEncontrado ? '#2ecc71' : 'var(--gold-jewel)', fontWeight: 'bold' }}>
-                      RUT del Cliente *
+                      👤 Nombre y Apellido *
                     </label>
                     {buscandoClienteCita && (
                       <span style={{ fontSize: '0.74rem', color: 'var(--gold-jewel)', display: 'flex', alignItems: 'center', gap: '3px' }}>
-                        <span>⏳</span> Buscando en BD...
+                        <span>⏳</span> Buscando...
                       </span>
                     )}
                     {clienteCitaEncontrado && (
                       <span style={{ fontSize: '0.74rem', color: '#2ecc71', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '3px' }}>
-                        <span>✅</span> Cliente en BD
+                        <span>✅</span> Cliente en cartera
                       </span>
                     )}
                   </div>
@@ -6857,14 +6944,14 @@ export default function AdminDashboard({ session, logout }) {
                       borderColor: clienteCitaEncontrado ? '#2ecc71' : undefined,
                       boxShadow: clienteCitaEncontrado ? '0 0 10px rgba(46, 204, 113, 0.25)' : undefined
                     }}
-                    placeholder="Ej: 12345678-9 (o busca por RUT)"
-                    value={nuevaCitaForm.rut}
-                    onChange={e => handleRutChangeCita(e.target.value)}
+                    placeholder="Ej: Carlos Pérez"
+                    value={nuevaCitaForm.nombre}
+                    onChange={e => handleNombreChangeCita(e.target.value)}
                     onFocus={() => sugerenciasCitaRut.length > 0 && setShowDropdownCitaRut(true)}
                     required
                   />
 
-                  {/* Dropdown Flotante de Sugerencias en Vivo */}
+                  {/* Dropdown Flotante de Sugerencias en Vivo (Solo Nombre y Apellido) */}
                   {showDropdownCitaRut && sugerenciasCitaRut.length > 0 && (
                     <div style={{
                       position: 'absolute',
@@ -6891,7 +6978,7 @@ export default function AdminDashboard({ session, logout }) {
                         justifyContent: 'space-between',
                         alignItems: 'center'
                       }}>
-                        <span>👇 Clientes encontrados (haz clic para autorrellenar):</span>
+                        <span>👇 Selecciona tu nombre:</span>
                         <button
                           type="button"
                           onClick={(e) => { e.stopPropagation(); setShowDropdownCitaRut(false); }}
@@ -6916,13 +7003,8 @@ export default function AdminDashboard({ session, logout }) {
                           onMouseEnter={(e) => e.currentTarget.style.background = 'rgba(212, 175, 55, 0.2)'}
                           onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
                         >
-                          <div>
-                            <div style={{ fontWeight: 'bold', color: '#fff', fontSize: '0.92rem' }}>
-                              👤 {cli.nombre}
-                            </div>
-                            <div style={{ fontSize: '0.76rem', color: '#aaa', marginTop: '2px' }}>
-                              🪪 {cli.rut} {cli.telefono ? `• 📞 ${cli.telefono}` : ''}
-                            </div>
+                          <div style={{ fontWeight: 'bold', color: '#fff', fontSize: '0.92rem' }}>
+                            👤 {cli.nombre}
                           </div>
                           <div style={{ textAlign: 'right' }}>
                             <span style={{
@@ -6943,29 +7025,10 @@ export default function AdminDashboard({ session, logout }) {
                   )}
                 </div>
 
-                {/* Nombre */}
-                <div style={{ position: 'relative' }}>
-                  <label style={{ display: 'block', fontSize: '0.82rem', color: clienteCitaEncontrado ? '#2ecc71' : 'var(--gold-jewel)', marginBottom: '4px', fontWeight: 'bold' }}>
-                    Nombre del Cliente *
-                  </label>
-                  <input
-                    className="input-field"
-                    style={{
-                      margin: 0,
-                      borderColor: clienteCitaEncontrado ? '#2ecc71' : undefined
-                    }}
-                    placeholder="Ej: Carlos Pérez (o busca por nombre)"
-                    value={nuevaCitaForm.nombre}
-                    onChange={e => handleNombreChangeCita(e.target.value)}
-                    onFocus={() => sugerenciasCitaRut.length > 0 && setShowDropdownCitaRut(true)}
-                    required
-                  />
-                </div>
-
-                {/* Teléfono */}
+                {/* WhatsApp / Teléfono */}
                 <div>
-                  <label style={{ display: 'block', fontSize: '0.82rem', color: '#aaa', marginBottom: '4px' }}>
-                    📞 Teléfono (Opcional)
+                  <label style={{ display: 'block', fontSize: '0.82rem', color: 'var(--gold-jewel)', marginBottom: '4px', fontWeight: 'bold' }}>
+                    📱 WhatsApp / Teléfono
                   </label>
                   <input
                     className="input-field"
@@ -7040,7 +7103,7 @@ export default function AdminDashboard({ session, logout }) {
 
                 {/* Panel de Cobro Inmediato / Retroactivo */}
                 <div style={{
-                  gridColumn: 'span 2',
+                  gridColumn: '1 / -1',
                   background: nuevaCitaForm.marcar_pagada ? 'rgba(46, 204, 113, 0.1)' : 'rgba(212, 175, 55, 0.08)',
                   border: nuevaCitaForm.marcar_pagada ? '1px solid #2ecc71' : '1px solid rgba(212, 175, 55, 0.3)',
                   borderRadius: '12px',
@@ -7063,7 +7126,7 @@ export default function AdminDashboard({ session, logout }) {
                   </div>
 
                   {nuevaCitaForm.marcar_pagada && (
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginTop: '14px', paddingTop: '14px', borderTop: '1px dashed rgba(46, 204, 113, 0.3)' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: '12px', marginTop: '14px', paddingTop: '14px', borderTop: '1px dashed rgba(46, 204, 113, 0.3)' }}>
                       <div>
                         <label style={{ display: 'block', fontSize: '0.8rem', color: '#ccc', marginBottom: '4px' }}>Método de Pago *</label>
                         <select
@@ -7093,7 +7156,7 @@ export default function AdminDashboard({ session, logout }) {
                         />
                       </div>
 
-                      <div style={{ gridColumn: 'span 2', background: 'rgba(46, 204, 113, 0.2)', border: '1px solid #2ecc71', borderRadius: '8px', padding: '10px 14px', textAlign: 'center', color: '#2ecc71', fontWeight: 'bold', fontSize: '0.95rem' }}>
+                      <div style={{ gridColumn: '1 / -1', background: 'rgba(46, 204, 113, 0.2)', border: '1px solid #2ecc71', borderRadius: '8px', padding: '10px 14px', textAlign: 'center', color: '#2ecc71', fontWeight: 'bold', fontSize: '0.95rem' }}>
                         💰 Total Neto a Registrar como Cobrado: ${Math.max(0, (Number(nuevaCitaForm.monto) || 0) - (Number(nuevaCitaForm.descuento) || 0)).toLocaleString('es-CL')} ({nuevaCitaForm.metodo_pago})
                       </div>
                     </div>
@@ -7101,8 +7164,8 @@ export default function AdminDashboard({ session, logout }) {
                 </div>
 
                 {/* Action Buttons */}
-                <div style={{ gridColumn: 'span 2', display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '10px' }}>
-                  <div style={{ display: 'flex', gap: '10px' }}>
+                <div style={{ gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '10px' }}>
+                  <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', gap: '10px' }}>
                     {!nuevaCitaForm.marcar_pagada && (
                       <button
                         type="button"
@@ -7247,16 +7310,10 @@ export default function AdminDashboard({ session, logout }) {
                     </div>
                   </div>
                 )}
-                {citaDetalleModal.cliente_rut && (
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span style={{ color: '#aaa' }}>RUT:</span>
-                    <span style={{ color: 'var(--gold-jewel)' }}>{citaDetalleModal.cliente_rut}</span>
-                  </div>
-                )}
                 {citaDetalleModal.cliente_telefono && (
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span style={{ color: '#aaa' }}>Teléfono:</span>
-                    <span>{citaDetalleModal.cliente_telefono}</span>
+                    <span style={{ color: '#aaa' }}>WhatsApp / Teléfono:</span>
+                    <span>📱 {citaDetalleModal.cliente_telefono}</span>
                   </div>
                 )}
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
@@ -7603,7 +7660,6 @@ export default function AdminDashboard({ session, logout }) {
                         Historial: {historialCRMActivo.nombre}
                       </h3>
                       <div style={{ fontSize: '0.8rem', color: '#aaa', marginTop: '2px', display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
-                        <span>🪪 RUT: <strong style={{ color: '#fff' }}>{historialCRMActivo.rut}</strong></span>
                         {historialCRMActivo.telefono && <span>📱 {historialCRMActivo.telefono}</span>}
                         {historialCRMActivo.email && <span>✉️ {historialCRMActivo.email}</span>}
                       </div>
@@ -7889,8 +7945,8 @@ export default function AdminDashboard({ session, logout }) {
 
        {/* Modal Abrir Caja */}
        {showAbrirCaja && (
-         <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.8)', zIndex: 1000, display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
-           <div style={{ background: '#1a1a1a', padding: '30px', borderRadius: '12px', width: '400px', border: '1px solid var(--gold-jewel)' }}>
+         <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.8)', zIndex: 1000, display: 'flex', justifyContent: 'center', alignItems: 'center', padding: '15px' }}>
+           <div style={{ background: '#1a1a1a', padding: isMobile ? '20px' : '30px', borderRadius: '12px', width: '100%', maxWidth: '400px', border: '1px solid var(--gold-jewel)' }}>
              <h3 style={{ margin: '0 0 20px 0', color: 'var(--gold-jewel)' }}>Abrir Caja del Día</h3>
              <form onSubmit={handleAbrirCaja}>
                <div style={{ marginBottom: '20px' }}>
@@ -7908,8 +7964,8 @@ export default function AdminDashboard({ session, logout }) {
 
        {/* Modal Cerrar Caja */}
        {showCerrarCaja && datosCaja && (
-         <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.8)', zIndex: 1000, display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
-           <div style={{ background: '#1a1a1a', padding: '30px', borderRadius: '12px', width: '450px', border: '1px solid #e74c3c' }}>
+         <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.8)', zIndex: 1000, display: 'flex', justifyContent: 'center', alignItems: 'center', padding: '15px' }}>
+           <div style={{ background: '#1a1a1a', padding: isMobile ? '20px' : '30px', borderRadius: '12px', width: '100%', maxWidth: '450px', border: '1px solid #e74c3c' }}>
              <h3 style={{ margin: '0 0 20px 0', color: '#e74c3c' }}>Cerrar Caja (Arqueo)</h3>
              <p style={{ color: '#aaa', fontSize: '0.9rem', marginBottom: '20px' }}>Verifica los totales antes de cerrar definitivamente la jornada.</p>
              
@@ -8230,15 +8286,9 @@ export default function AdminDashboard({ session, logout }) {
                    <strong style={{ color: 'var(--gold-jewel)' }}>{ticketDetalleModal.barbero}</strong>
                  </div>
                )}
-               {ticketDetalleModal.cliente_rut && (
-                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
-                   <span style={{ color: 'var(--text-secondary)' }}>RUT:</span>
-                   <strong style={{ color: 'var(--gold-jewel)' }}>{ticketDetalleModal.cliente_rut}</strong>
-                 </div>
-               )}
                {ticketDetalleModal.cliente_telefono && (
                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
-                   <span style={{ color: 'var(--text-secondary)' }}>Teléfono:</span>
+                   <span style={{ color: 'var(--text-secondary)' }}>WhatsApp / Teléfono:</span>
                    <span>{ticketDetalleModal.cliente_telefono}</span>
                  </div>
                )}
@@ -9104,40 +9154,9 @@ export default function AdminDashboard({ session, logout }) {
 
               <form onSubmit={handleCrearCliente} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
                 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '0.82rem', color: 'var(--gold-jewel)', marginBottom: '4px', fontWeight: 'bold' }}>
-                      RUT (Sin puntos ni guión) *
-                    </label>
-                    <input 
-                      type="text" 
-                      required 
-                      placeholder="12345678-9" 
-                      className="input-field" 
-                      style={{ margin: 0 }}
-                      value={nuevoClienteForm.rut} 
-                      onChange={e => setNuevoClienteForm({ ...nuevoClienteForm, rut: e.target.value })} 
-                    />
-                  </div>
-
-                  <div>
-                    <label style={{ display: 'block', fontSize: '0.82rem', color: 'var(--gold-jewel)', marginBottom: '4px', fontWeight: 'bold' }}>
-                      Teléfono / WhatsApp
-                    </label>
-                    <input 
-                      type="text" 
-                      placeholder="+56912345678" 
-                      className="input-field" 
-                      style={{ margin: 0 }}
-                      value={nuevoClienteForm.telefono} 
-                      onChange={e => setNuevoClienteForm({ ...nuevoClienteForm, telefono: e.target.value })} 
-                    />
-                  </div>
-                </div>
-
                 <div>
                   <label style={{ display: 'block', fontSize: '0.82rem', color: 'var(--gold-jewel)', marginBottom: '4px', fontWeight: 'bold' }}>
-                    Nombre Completo *
+                    👤 Nombre y Apellido *
                   </label>
                   <input 
                     type="text" 
@@ -9147,6 +9166,20 @@ export default function AdminDashboard({ session, logout }) {
                     style={{ margin: 0 }}
                     value={nuevoClienteForm.nombre} 
                     onChange={e => setNuevoClienteForm({ ...nuevoClienteForm, nombre: e.target.value })} 
+                  />
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.82rem', color: 'var(--gold-jewel)', marginBottom: '4px', fontWeight: 'bold' }}>
+                    📱 WhatsApp / Teléfono
+                  </label>
+                  <input 
+                    type="text" 
+                    placeholder="+56912345678" 
+                    className="input-field" 
+                    style={{ margin: 0 }}
+                    value={nuevoClienteForm.telefono} 
+                    onChange={e => setNuevoClienteForm({ ...nuevoClienteForm, telefono: e.target.value })} 
                   />
                 </div>
 
@@ -9247,39 +9280,9 @@ export default function AdminDashboard({ session, logout }) {
 
               <form onSubmit={handleGuardarEditarCliente} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
                 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '0.82rem', color: 'var(--gold-jewel)', marginBottom: '4px', fontWeight: 'bold' }}>
-                      RUT
-                    </label>
-                    <input 
-                      type="text" 
-                      required 
-                      className="input-field" 
-                      style={{ margin: 0 }}
-                      value={clienteAEditar.rut} 
-                      onChange={e => setClienteAEditar({ ...clienteAEditar, rut: e.target.value })} 
-                    />
-                  </div>
-
-                  <div>
-                    <label style={{ display: 'block', fontSize: '0.82rem', color: 'var(--gold-jewel)', marginBottom: '4px', fontWeight: 'bold' }}>
-                      Teléfono / WhatsApp
-                    </label>
-                    <input 
-                      type="text" 
-                      placeholder="+56912345678" 
-                      className="input-field" 
-                      style={{ margin: 0 }}
-                      value={clienteAEditar.telefono} 
-                      onChange={e => setClienteAEditar({ ...clienteAEditar, telefono: e.target.value })} 
-                    />
-                  </div>
-                </div>
-
                 <div>
                   <label style={{ display: 'block', fontSize: '0.82rem', color: 'var(--gold-jewel)', marginBottom: '4px', fontWeight: 'bold' }}>
-                    Nombre Completo *
+                    👤 Nombre y Apellido *
                   </label>
                   <input 
                     type="text" 
@@ -9288,6 +9291,20 @@ export default function AdminDashboard({ session, logout }) {
                     style={{ margin: 0 }}
                     value={clienteAEditar.nombre} 
                     onChange={e => setClienteAEditar({ ...clienteAEditar, nombre: e.target.value })} 
+                  />
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.82rem', color: 'var(--gold-jewel)', marginBottom: '4px', fontWeight: 'bold' }}>
+                    📱 WhatsApp / Teléfono
+                  </label>
+                  <input 
+                    type="text" 
+                    placeholder="+56912345678" 
+                    className="input-field" 
+                    style={{ margin: 0 }}
+                    value={clienteAEditar.telefono} 
+                    onChange={e => setClienteAEditar({ ...clienteAEditar, telefono: e.target.value })} 
                   />
                 </div>
 
@@ -9405,14 +9422,9 @@ export default function AdminDashboard({ session, logout }) {
                 <div style={{ fontWeight: 'bold', color: 'var(--gold-jewel)', fontSize: '1.05rem', marginBottom: '4px' }}>
                   👤 {clienteAEliminar.nombre}
                 </div>
-                {clienteAEliminar.rut && (
-                  <div style={{ fontSize: '0.82rem', color: '#ccc' }}>
-                    RUT: <strong>{clienteAEliminar.rut}</strong>
-                  </div>
-                )}
                 {clienteAEliminar.telefono && (
                   <div style={{ fontSize: '0.82rem', color: '#aaa' }}>
-                    Tel: {clienteAEliminar.telefono}
+                    📱 WhatsApp: {clienteAEliminar.telefono}
                   </div>
                 )}
                 <div style={{ marginTop: '8px', fontSize: '0.78rem', color: '#e74c3c' }}>
@@ -9734,26 +9746,27 @@ export default function AdminDashboard({ session, logout }) {
                       </button>
                     </div>
 
-                    {/* Buscador de RUT con autocompletado */}
+                    {/* Buscador de Nombre con autocompletado */}
                     <div style={{ position: 'relative', marginBottom: '10px' }}>
                       <label style={{ display: 'block', fontSize: '0.75rem', color: '#aaa', marginBottom: '3px', fontWeight: 'bold' }}>
-                        RUT Cliente (Valida o autocompleta)
+                        👤 Nombre y Apellido del Cliente *
                       </label>
                       <div style={{ display: 'flex', alignItems: 'center', position: 'relative' }}>
                         <input 
                           type="text"
                           className="input-field"
                           style={{ margin: 0, paddingRight: '30px' }}
-                          placeholder="Ej: 19.876.543-2"
-                          value={ventaCatalogoForm.rut}
-                          onChange={e => handleRutChangeVenta(e.target.value)}
+                          placeholder="Escribe el nombre y apellido"
+                          value={ventaCatalogoForm.nombre}
+                          onChange={e => handleNombreChangeVenta(e.target.value)}
+                          onFocus={() => sugerenciasVentaRut.length > 0 && setShowDropdownVentaRut(true)}
                         />
                         {buscandoClienteVenta && (
                           <span style={{ position: 'absolute', right: '10px', fontSize: '0.8rem', color: 'var(--gold-jewel)' }}>⏳</span>
                         )}
                       </div>
 
-                      {/* Dropdown de Sugerencias */}
+                      {/* Dropdown de Sugerencias (Solo Nombre y Apellido) */}
                       {showDropdownVentaRut && sugerenciasVentaRut.length > 0 && (
                         <div style={{ 
                           position: 'absolute', 
@@ -9773,17 +9786,16 @@ export default function AdminDashboard({ session, logout }) {
                               key={c.id} 
                               onClick={() => seleccionarSugerenciaVenta(c)}
                               style={{ 
-                                padding: '8px 12px', 
+                                padding: '9px 12px', 
                                 borderBottom: '1px solid rgba(255,255,255,0.05)', 
                                 cursor: 'pointer',
-                                fontSize: '0.8rem',
+                                fontSize: '0.84rem',
                                 color: '#fff'
                               }}
                               onMouseEnter={e => e.currentTarget.style.background = 'rgba(212,175,55,0.15)'}
                               onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
                             >
-                              <div style={{ fontWeight: 'bold', color: 'var(--gold-jewel)' }}>{c.nombre}</div>
-                              <div style={{ fontSize: '0.72rem', color: '#aaa' }}>RUT: {c.rut} {c.telefono ? `• 📞 ${c.telefono}` : ''}</div>
+                              <div style={{ fontWeight: 'bold', color: 'var(--gold-jewel)' }}>👤 {c.nombre}</div>
                             </div>
                           ))}
                         </div>
@@ -9797,29 +9809,16 @@ export default function AdminDashboard({ session, logout }) {
                       </div>
                     )}
 
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-                      <div>
-                        <label style={{ display: 'block', fontSize: '0.75rem', color: '#aaa', marginBottom: '3px' }}>Nombre Cliente *</label>
-                        <input 
-                          type="text"
-                          className="input-field"
-                          style={{ margin: 0 }}
-                          placeholder="Nombre y Apellido"
-                          value={ventaCatalogoForm.nombre}
-                          onChange={e => setVentaCatalogoForm({ ...ventaCatalogoForm, nombre: e.target.value })}
-                        />
-                      </div>
-                      <div>
-                        <label style={{ display: 'block', fontSize: '0.75rem', color: '#aaa', marginBottom: '3px' }}>Teléfono / WhatsApp</label>
-                        <input 
-                          type="text"
-                          className="input-field"
-                          style={{ margin: 0 }}
-                          placeholder="+569..."
-                          value={ventaCatalogoForm.telefono}
-                          onChange={e => setVentaCatalogoForm({ ...ventaCatalogoForm, telefono: e.target.value })}
-                        />
-                      </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.75rem', color: '#aaa', marginBottom: '3px' }}>📱 WhatsApp / Teléfono</label>
+                      <input 
+                        type="text"
+                        className="input-field"
+                        style={{ margin: 0 }}
+                        placeholder="+569..."
+                        value={ventaCatalogoForm.telefono}
+                        onChange={e => setVentaCatalogoForm({ ...ventaCatalogoForm, telefono: e.target.value })}
+                      />
                     </div>
 
                   </div>

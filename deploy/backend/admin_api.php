@@ -14,13 +14,17 @@ try {
     if ($catPerfumes) {
         $pdo->prepare("UPDATE categorias SET nombre = 'Perfumes Hombre' WHERE id = ?")->execute([$catPerfumes]);
     }
-    $catMujer = $pdo->query("SELECT id FROM categorias WHERE nombre = 'Perfumes Mujer'")->fetchColumn();
-    if (!$catMujer) {
-        $pdo->exec("INSERT INTO categorias (nombre) VALUES ('Perfumes Mujer')");
+    $catCapilaresOld = $pdo->query("SELECT id FROM categorias WHERE nombre = 'Capilares'")->fetchColumn();
+    if ($catCapilaresOld) {
+        $pdo->prepare("UPDATE categorias SET nombre = 'Insumos Capilares' WHERE id = ?")->execute([$catCapilaresOld]);
     }
-    $catAromat = $pdo->query("SELECT id FROM categorias WHERE nombre = 'Aromatizantes'")->fetchColumn();
-    if (!$catAromat) {
-        $pdo->exec("INSERT INTO categorias (nombre) VALUES ('Aromatizantes')");
+    $categoriasRequeridas = ['Gorras y Accesorios', 'Perfumes Hombre', 'Perfumes Mujer', 'Perfumes Nicho', 'Insumos Capilares', 'Aromatizantes'];
+    foreach ($categoriasRequeridas as $catReq) {
+        $stmtCatCheck = $pdo->prepare("SELECT id FROM categorias WHERE nombre = ?");
+        $stmtCatCheck->execute([$catReq]);
+        if (!$stmtCatCheck->fetchColumn()) {
+            $pdo->prepare("INSERT INTO categorias (nombre) VALUES (?)")->execute([$catReq]);
+        }
     }
 } catch (\Exception $eCat) {}
 
@@ -1008,16 +1012,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
                 $cortes = max(0, intval($data['cortes_acumulados'] ?? 0));
                 $password = !empty($data['password']) ? trim($data['password']) : '123456';
 
-                if (empty($rut) || empty($nombre)) {
-                    echo json_encode(["status" => "error", "message" => "RUT y Nombre son campos obligatorios."]);
+                if (empty($nombre)) {
+                    echo json_encode(["status" => "error", "message" => "El Nombre del cliente es obligatorio."]);
                     break;
+                }
+
+                if (empty($rut)) {
+                    $randDigits = rand(10000000, 99999999);
+                    $rut = "C-" . substr($randDigits, 0, 7) . "-K";
                 }
 
                 $rutClean = strtoupper(preg_replace('/[^0-9K]/i', '', $rut));
 
-                // Validar si el RUT ya existe
-                $stmtCheck = $pdo->prepare("SELECT id, nombre, cortes_acumulados FROM clientes WHERE REPLACE(REPLACE(UPPER(rut), '.', ''), '-', '') = ? OR UPPER(rut) = ?");
-                $stmtCheck->execute([$rutClean, strtoupper($rut)]);
+                // Validar si el cliente ya existe por RUT o por Nombre exacto
+                $stmtCheck = $pdo->prepare("SELECT id, nombre, cortes_acumulados FROM clientes WHERE REPLACE(REPLACE(UPPER(rut), '.', ''), '-', '') = ? OR UPPER(rut) = ? OR LOWER(TRIM(nombre)) = LOWER(?) LIMIT 1");
+                $stmtCheck->execute([$rutClean, strtoupper($rut), $nombre]);
                 $existente = $stmtCheck->fetch();
 
                 if ($existente) {

@@ -235,16 +235,26 @@ export default function Tienda({ session, onNuevoPedido, onBackToHome, onGoToCit
   const [pedidoConfirmado, setPedidoConfirmado] = useState(null);
 
   const [productos, setProductos] = useState([]);
-  const [categorias, setCategorias] = useState(['Gorras y Accesorios', 'Perfumes Hombre', 'Perfumes Mujer', 'Capilares', 'Aromatizantes', 'Más Vendidos']);
+  const [categorias, setCategorias] = useState(['Gorras y Accesorios', 'Perfumes Hombre', 'Perfumes Mujer', 'Perfumes Nicho', 'Insumos Capilares', 'Aromatizantes', 'Más Vendidos']);
   const [catSeleccionada, setCatSeleccionada] = useState('Gorras y Accesorios');
 
-  // Datos para compra / ticket
+  // Datos para compra / ticket (Sin pedir RUT, solo Nombre y WhatsApp)
   const [rutCliente, setRutCliente] = useState(session?.usuario?.rut || '');
   const [nombreCliente, setNombreCliente] = useState(session?.usuario?.nombre || '');
   const [telefonoCliente, setTelefonoCliente] = useState(session?.usuario?.telefono || '');
   const [metodoPago, setMetodoPago] = useState('local'); // 'local' o 'transferencia'
   const [buscandoRut, setBuscandoRut] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [copiadoBanco, setCopiadoBanco] = useState(false);
+
+  const copiarDatosBancarios = () => {
+    const texto = `Ronald Correa Ortiz\n26.438.414-1\nMercado Pago\nCuenta Vista\n1088705766`;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(texto);
+    }
+    setCopiadoBanco(true);
+    setTimeout(() => setCopiadoBanco(false), 2500);
+  };
 
   // Estados para búsqueda de Tickets
   const [modalTickets, setModalTickets] = useState(false);
@@ -328,10 +338,13 @@ export default function Tienda({ session, onNuevoPedido, onBackToHome, onGoToCit
         setProductos(prods);
         const rawCats = [...new Set(prods.map(p => p.categoria).filter(Boolean))];
 
-        // Asegurar que siempre se muestren Perfumes Hombre y Perfumes Mujer (Punto 7)
-        let processedCats = rawCats.filter(c => c !== 'Perfumes y Decants');
+        // Asegurar todas las casillas solicitadas: Perfumes Hombre, Perfumes Mujer, Perfumes Nicho, Insumos Capilares, Aromatizantes
+        let processedCats = rawCats.filter(c => c !== 'Perfumes y Decants' && c !== 'Capilares');
+        if (!processedCats.includes('Gorras y Accesorios')) processedCats.push('Gorras y Accesorios');
         if (!processedCats.includes('Perfumes Hombre')) processedCats.push('Perfumes Hombre');
         if (!processedCats.includes('Perfumes Mujer')) processedCats.push('Perfumes Mujer');
+        if (!processedCats.includes('Perfumes Nicho')) processedCats.push('Perfumes Nicho');
+        if (!processedCats.includes('Insumos Capilares')) processedCats.push('Insumos Capilares');
         if (!processedCats.includes('Aromatizantes')) processedCats.push('Aromatizantes');
 
         const getPriority = (name) => {
@@ -339,9 +352,10 @@ export default function Tienda({ session, onNuevoPedido, onBackToHome, onGoToCit
           if (lower.includes('gorra') || lower.includes('accesorio')) return 1;
           if (lower.includes('hombre')) return 2;
           if (lower.includes('mujer')) return 3;
-          if (lower.includes('perfume') || lower.includes('decant')) return 4;
-          if (lower.includes('aromat')) return 5;
-          if (lower.includes('capilar')) return 5;
+          if (lower.includes('nicho')) return 4;
+          if (lower.includes('insumo') || lower.includes('capilar')) return 5;
+          if (lower.includes('aromat')) return 6;
+          if (lower.includes('perfume') || lower.includes('decant')) return 7;
           return 10;
         };
 
@@ -363,30 +377,28 @@ export default function Tienda({ session, onNuevoPedido, onBackToHome, onGoToCit
   const [sugerencias, setSugerencias] = useState([]);
   const [showDropdown, setShowDropdown] = useState(false);
 
-  const handleRutChange = async (e) => {
+  const handleNombreChange = async (e) => {
     const rawVal = e.target.value;
-    const formatted = formatRut(rawVal);
-    setRutCliente(formatted);
+    setNombreCliente(rawVal);
 
-    const clean = rawVal.replace(/[^0-9kK]/g, '');
-    if (clean.length >= 2) {
+    const qTrim = rawVal.trim();
+    if (qTrim.length >= 2) {
       setBuscandoRut(true);
       try {
-        const resp = await fetch(`${API_URL}/api.php?action=search_clientes&q=${encodeURIComponent(clean)}`);
+        const resp = await fetch(`${API_URL}/api.php?action=search_clientes&q=${encodeURIComponent(qTrim)}`);
         const data = await resp.json();
         if (Array.isArray(data) && data.length > 0) {
           setSugerencias(data);
           setShowDropdown(true);
-          const exact = data.find(c => c.rut.replace(/[^0-9kK]/gi, '').toUpperCase() === clean.toUpperCase());
+          const exact = data.find(c => (c.nombre || '').trim().toLowerCase() === qTrim.toLowerCase());
           if (exact) {
             setClienteEncontrado(exact);
-            setNombreCliente(exact.nombre);
-            if (exact.telefono) setTelefonoCliente(exact.telefono);
+            if (exact.telefono && !telefonoCliente) setTelefonoCliente(exact.telefono);
           }
         } else {
           setSugerencias([]);
           setShowDropdown(false);
-          if (clean.length >= 8) setClienteEncontrado(false);
+          setClienteEncontrado(false);
         }
       } catch (err) {
         setSugerencias([]);
@@ -401,7 +413,7 @@ export default function Tienda({ session, onNuevoPedido, onBackToHome, onGoToCit
   };
 
   const seleccionarSugerencia = (cli) => {
-    setRutCliente(cli.rut);
+    setRutCliente(cli.rut || '');
     setNombreCliente(cli.nombre);
     if (cli.telefono) setTelefonoCliente(cli.telefono);
     setClienteEncontrado(cli);
@@ -409,16 +421,15 @@ export default function Tienda({ session, onNuevoPedido, onBackToHome, onGoToCit
     setShowDropdown(false);
   };
 
-  // Manejo de búsqueda de tickets
+  // Manejo de búsqueda de tickets por Nombre o WhatsApp
   const handleRutBusquedaTickets = async (e) => {
     const rawVal = e.target.value;
-    const formatted = formatRut(rawVal);
-    setRutBusquedaTickets(formatted);
+    setRutBusquedaTickets(rawVal);
 
-    const clean = rawVal.replace(/[^0-9kK]/g, '');
-    if (clean.length >= 2) {
+    const qTrim = rawVal.trim();
+    if (qTrim.length >= 2) {
       try {
-        const resp = await fetch(`${API_URL}/api.php?action=search_clientes&q=${encodeURIComponent(clean)}`);
+        const resp = await fetch(`${API_URL}/api.php?action=search_clientes&q=${encodeURIComponent(qTrim)}`);
         const data = await resp.json();
         if (Array.isArray(data) && data.length > 0) {
           setSugerenciasTickets(data);
@@ -436,14 +447,14 @@ export default function Tienda({ session, onNuevoPedido, onBackToHome, onGoToCit
     }
   };
 
-  const consultarTickets = async (rutConsultar) => {
-    const rutFinal = rutConsultar || rutBusquedaTickets;
-    if (!rutFinal || rutFinal.length < 3) return;
+  const consultarTickets = async (qConsultar) => {
+    const qFinal = (qConsultar || rutBusquedaTickets || '').trim();
+    if (!qFinal || qFinal.length < 2) return;
 
     setCargandoTickets(true);
     setShowDropdownTickets(false);
     try {
-      const resp = await fetch(`${API_URL}/api.php?action=get_pedidos_by_rut&rut=${encodeURIComponent(rutFinal)}`);
+      const resp = await fetch(`${API_URL}/api.php?action=get_pedidos_by_rut&q=${encodeURIComponent(qFinal)}`);
       const data = await resp.json();
       setPedidosEncontrados(data);
     } catch (err) {
@@ -460,10 +471,9 @@ export default function Tienda({ session, onNuevoPedido, onBackToHome, onGoToCit
     if (catSeleccionada === 'Perfumes Hombre') {
       return productos.filter(p => {
         if (p.categoria === 'Perfumes Hombre') return true;
-        // Compatibilidad previa con 'Perfumes y Decants'
         if (p.categoria === 'Perfumes y Decants') {
           const lower = (p.nombre + ' ' + (p.descripcion || '')).toLowerCase();
-          return !lower.includes('mujer') && !lower.includes('dama') && !lower.includes('femenin');
+          return !lower.includes('mujer') && !lower.includes('dama') && !lower.includes('femenin') && !lower.includes('nicho');
         }
         return false;
       });
@@ -471,13 +481,25 @@ export default function Tienda({ session, onNuevoPedido, onBackToHome, onGoToCit
     if (catSeleccionada === 'Perfumes Mujer') {
       return productos.filter(p => {
         if (p.categoria === 'Perfumes Mujer') return true;
-        // Compatibilidad previa con 'Perfumes y Decants'
         if (p.categoria === 'Perfumes y Decants') {
           const lower = (p.nombre + ' ' + (p.descripcion || '')).toLowerCase();
           return lower.includes('mujer') || lower.includes('dama') || lower.includes('femenin') || lower.includes('good girl') || lower.includes('mademoiselle') || lower.includes('la vie est belle') || lower.includes('libre');
         }
         return false;
       });
+    }
+    if (catSeleccionada === 'Perfumes Nicho') {
+      return productos.filter(p =>
+        p.categoria === 'Perfumes Nicho' ||
+        (p.nombre + ' ' + (p.descripcion || '')).toLowerCase().includes('nicho')
+      );
+    }
+    if (catSeleccionada === 'Insumos Capilares') {
+      return productos.filter(p =>
+        p.categoria === 'Insumos Capilares' ||
+        p.categoria === 'Capilares' ||
+        (p.nombre + ' ' + (p.descripcion || '')).toLowerCase().includes('capilar')
+      );
     }
     if (catSeleccionada === 'Aromatizantes') {
       return productos.filter(p => 
@@ -515,12 +537,12 @@ export default function Tienda({ session, onNuevoPedido, onBackToHome, onGoToCit
 
   const finalizarPedido = async () => {
     if (isSubmitting) return;
-    if (!rutCliente || rutCliente.length < 8) {
-      alert('Por favor, ingresa tu RUT para emitir tu orden / ticket.');
+    if (!nombreCliente || !nombreCliente.trim()) {
+      alert('Por favor, ingresa tu Nombre y Apellido.');
       return;
     }
-    if (!nombreCliente) {
-      alert('Por favor, ingresa tu Nombre.');
+    if (!telefonoCliente || !telefonoCliente.trim()) {
+      alert('Por favor, ingresa tu número de WhatsApp.');
       return;
     }
 
@@ -530,10 +552,10 @@ export default function Tienda({ session, onNuevoPedido, onBackToHome, onGoToCit
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          cliente_id: session?.usuario?.id || null,
-          rut: rutCliente,
-          nombre: nombreCliente,
-          telefono: telefonoCliente,
+          cliente_id: session?.usuario?.id || clienteEncontrado?.id || null,
+          rut: rutCliente || null,
+          nombre: nombreCliente.trim(),
+          telefono: telefonoCliente.trim(),
           total: total,
           metodo_pago: metodoPago === 'transferencia' ? 'Transferencia' : 'Efectivo',
           carrito: carrito
@@ -548,8 +570,8 @@ export default function Tienda({ session, onNuevoPedido, onBackToHome, onGoToCit
           total: total,
           items: [...carrito],
           metodoPago: metodoPago,
-          rut: rutCliente,
-          nombre: nombreCliente
+          telefono: telefonoCliente.trim(),
+          nombre: nombreCliente.trim()
         });
         setCarrito([]);
         setRutCliente('');
@@ -586,7 +608,8 @@ export default function Tienda({ session, onNuevoPedido, onBackToHome, onGoToCit
 
           <div style={{ background: 'rgba(255,255,255,0.05)', padding: '15px', borderRadius: '10px', textAlign: 'left', marginBottom: '20px', fontSize: '0.9rem' }}>
             <div style={{ borderBottom: '1px solid rgba(255,255,255,0.1)', paddingBottom: '8px', marginBottom: '10px' }}>
-              <div><strong>Cliente:</strong> {pedidoConfirmado.nombre} ({pedidoConfirmado.rut})</div>
+              <div><strong>Cliente:</strong> {pedidoConfirmado.nombre}</div>
+              {pedidoConfirmado.telefono && <div><strong>WhatsApp:</strong> {pedidoConfirmado.telefono}</div>}
               <div><strong>Modalidad de Pago:</strong> {pedidoConfirmado.metodoPago === 'transferencia' ? '🏦 Transferencia Bancaria' : '🏪 Pago en Local'}</div>
             </div>
 
@@ -606,25 +629,42 @@ export default function Tienda({ session, onNuevoPedido, onBackToHome, onGoToCit
             </div>
           </div>
 
-          {/* DATOS DE TRANSFERENCIA */}
+          {/* DATOS DE TRANSFERENCIA ACTUALIZADOS: RONALD CORREA ORTIZ / MERCADO PAGO */}
           {pedidoConfirmado.metodoPago === 'transferencia' ? (
-            <div style={{ background: 'rgba(39, 174, 96, 0.15)', border: '1px solid var(--green-emerald-light)', borderRadius: '10px', padding: '15px', textAlign: 'left', marginBottom: '20px', fontSize: '0.85rem', lineHeight: '1.6' }}>
-              <h4 style={{ color: 'var(--green-emerald-light)', margin: '0 0 8px 0', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                🏦 Datos para Transferir:
-              </h4>
-              <div><strong>Banco:</strong> Banco Estado / Banco de Chile</div>
-              <div><strong>Tipo de Cuenta:</strong> Cuenta Corriente</div>
-              <div><strong>N° Cuenta:</strong> 1234567890</div>
-              <div><strong>RUT:</strong> 76.543.210-K</div>
-              <div><strong>Titular:</strong> La Romana Barbería S.P.A</div>
-              <div><strong>Correo de Comprobante:</strong> pagos@laromana.cl</div>
+            <div style={{ background: 'rgba(39, 174, 96, 0.15)', border: '1px solid var(--green-emerald-light)', borderRadius: '10px', padding: '15px', textAlign: 'left', marginBottom: '20px', fontSize: '0.88rem', lineHeight: '1.7' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', flexWrap: 'wrap', gap: '8px' }}>
+                <h4 style={{ color: 'var(--green-emerald-light)', margin: 0, display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  🏦 Datos para Transferir:
+                </h4>
+                <button
+                  type="button"
+                  onClick={copiarDatosBancarios}
+                  style={{
+                    background: copiadoBanco ? 'var(--green-emerald-light)' : 'rgba(212,175,55,0.2)',
+                    color: copiadoBanco ? '#000' : 'var(--gold-jewel)',
+                    border: '1px solid var(--gold-jewel)',
+                    borderRadius: '6px',
+                    padding: '4px 10px',
+                    fontSize: '0.75rem',
+                    fontWeight: 'bold',
+                    cursor: 'pointer'
+                  }}
+                >
+                  {copiadoBanco ? '✅ ¡Datos Copiados!' : '📋 Copiar Datos'}
+                </button>
+              </div>
+              <div><strong>Titular:</strong> Ronald Correa Ortiz</div>
+              <div><strong>RUT:</strong> 26.438.414-1</div>
+              <div><strong>Banco:</strong> Mercado Pago</div>
+              <div><strong>Tipo de Cuenta:</strong> Cuenta Vista</div>
+              <div><strong>N° de Cuenta:</strong> 1088705766</div>
               <div style={{ marginTop: '8px', color: 'var(--gold-jewel)' }}>
                 * En el asunto o glosa de la transferencia, coloca tu número de orden: <strong>{pedidoConfirmado.id}</strong>
               </div>
             </div>
           ) : (
             <div style={{ background: 'rgba(218, 165, 32, 0.15)', border: '1px solid var(--gold-jewel)', borderRadius: '10px', padding: '15px', textAlign: 'left', marginBottom: '20px', fontSize: '0.85rem' }}>
-              🏪 <strong>Pago en el Local:</strong> Acércate a la caja en la barbería con tu código de ticket <strong>{pedidoConfirmado.id}</strong> o tu RUT para pagar y retirar tus productos.
+              🏪 <strong>Pago en el Local:</strong> Acércate a la caja en la barbería con tu código de ticket <strong>{pedidoConfirmado.id}</strong> o tu nombre para pagar y retirar tus productos.
             </div>
           )}
 
@@ -1503,20 +1543,20 @@ export default function Tienda({ session, onNuevoPedido, onBackToHome, onGoToCit
             </div>
 
             <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', marginBottom: '12px' }}>
-              Ingresa tu RUT para consultar tus compras, órdenes y tickets pendientes o pagados.
+              Ingresa tu Nombre y Apellido (o WhatsApp) para consultar tus compras, órdenes y tickets.
             </p>
 
             <div style={{ position: 'relative', marginBottom: '15px' }}>
-              <label style={{ display: 'block', fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>RUT del Cliente:</label>
+              <label style={{ display: 'block', fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Nombre y Apellido o WhatsApp:</label>
               <div style={{ display: 'flex', gap: '8px' }}>
                 <input 
                   type="text" 
                   className="input-field" 
-                  placeholder="Ej: 19123456-7" 
+                  placeholder="Ej: Juan Pérez o +569..." 
                   value={rutBusquedaTickets} 
                   onChange={handleRutBusquedaTickets}
                   onFocus={() => sugerenciasTickets.length > 0 && setShowDropdownTickets(true)}
-                  style={{ marginBottom: 0, fontSize: '1.05rem', fontWeight: 'bold' }}
+                  style={{ marginBottom: 0, fontSize: '1rem', fontWeight: 'bold' }}
                 />
                 <button 
                   onClick={() => consultarTickets()} 
@@ -1550,12 +1590,12 @@ export default function Tienda({ session, onNuevoPedido, onBackToHome, onGoToCit
                     <div
                       key={cli.id}
                       onClick={() => {
-                        setRutBusquedaTickets(cli.rut);
+                        setRutBusquedaTickets(cli.nombre);
                         setShowDropdownTickets(false);
-                        consultarTickets(cli.rut);
+                        consultarTickets(cli.nombre);
                       }}
                       style={{
-                        padding: '8px 12px',
+                        padding: '10px 12px',
                         cursor: 'pointer',
                         borderBottom: '1px solid rgba(255,255,255,0.06)',
                         display: 'flex',
@@ -1566,8 +1606,7 @@ export default function Tienda({ session, onNuevoPedido, onBackToHome, onGoToCit
                       onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
                     >
                       <div>
-                        <div style={{ fontWeight: 'bold', color: '#fff', fontSize: '0.9rem' }}>👤 {cli.nombre}</div>
-                        <div style={{ color: 'var(--gold-jewel)', fontSize: '0.75rem' }}>RUT: {cli.rut}</div>
+                        <div style={{ fontWeight: 'bold', color: '#fff', fontSize: '0.92rem' }}>👤 {cli.nombre}</div>
                       </div>
                     </div>
                   ))}
@@ -1585,7 +1624,7 @@ export default function Tienda({ session, onNuevoPedido, onBackToHome, onGoToCit
                         👤 {pedidosEncontrados.cliente.nombre}
                       </div>
                       <div style={{ color: 'var(--gold-jewel)', fontSize: '0.8rem' }}>
-                        RUT: {pedidosEncontrados.cliente.rut} • Total Pedidos: {pedidosEncontrados.pedidos.length}
+                        Total Pedidos: {pedidosEncontrados.pedidos.length}
                       </div>
                     </div>
 
@@ -1688,30 +1727,39 @@ export default function Tienda({ session, onNuevoPedido, onBackToHome, onGoToCit
               <span style={{ color: 'var(--gold-jewel)' }}>${total.toLocaleString('es-CL')}</span>
             </div>
 
-            {/* Formulario de Identificación con RUT */}
+            {/* Formulario de Identificación con Nombre y WhatsApp (Sin RUT) */}
             <div style={{ background: 'rgba(255,255,255,0.03)', padding: '15px', borderRadius: '10px', marginBottom: '15px', position: 'relative' }}>
-              <h4 style={{ color: 'var(--gold-jewel)', margin: '0 0 10px 0', fontSize: '0.95rem' }}>🪪 Datos del Comprador</h4>
+              <h4 style={{ color: 'var(--gold-jewel)', margin: '0 0 10px 0', fontSize: '0.95rem' }}>👤 Datos del Comprador</h4>
               
-              <div style={{ position: 'relative', marginBottom: '10px' }}>
-                <label style={{ display: 'block', fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>RUT (ej: 19123456-7):</label>
+              <div style={{ position: 'relative', marginBottom: '12px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+                  <label style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>Nombre y Apellido:</label>
+                  {clienteEncontrado && clienteEncontrado.nombre && (
+                    <span style={{ color: 'var(--green-emerald-light)', fontSize: '0.75rem', background: 'rgba(39, 174, 96, 0.2)', padding: '2px 8px', borderRadius: '10px' }}>
+                      ✨ Cliente Reconocido
+                    </span>
+                  )}
+                </div>
                 <input 
                   type="text" 
                   className="input-field" 
-                  placeholder="RUT del cliente" 
-                  value={rutCliente} 
-                  onChange={handleRutChange}
+                  placeholder="Tu Nombre y Apellido" 
+                  value={nombreCliente} 
+                  onChange={handleNombreChange}
                   onFocus={() => sugerencias.length > 0 && setShowDropdown(true)}
-                  maxLength={12}
                   required 
-                  style={{ marginBottom: '0' }}
+                  style={{ 
+                    marginBottom: '0',
+                    border: clienteEncontrado?.nombre ? '1px solid var(--green-emerald-light)' : '1px solid rgba(255,255,255,0.1)'
+                  }}
                 />
                 {buscandoRut && <div style={{ fontSize: '0.75rem', color: 'var(--gold-jewel)', marginTop: '4px' }}>🔍 Buscando...</div>}
 
-                {/* DROPDOWN DE SUGERENCIAS */}
+                {/* DROPDOWN DE SUGERENCIAS (SOLO MUESTRA NOMBRE Y APELLIDO) */}
                 {showDropdown && sugerencias.length > 0 && (
                   <div style={{
                     position: 'absolute',
-                    top: '65px',
+                    top: '68px',
                     left: 0,
                     right: 0,
                     background: '#1c1c1c',
@@ -1722,15 +1770,16 @@ export default function Tienda({ session, onNuevoPedido, onBackToHome, onGoToCit
                     maxHeight: '200px',
                     overflowY: 'auto'
                   }}>
-                    <div style={{ padding: '6px 10px', background: 'rgba(212,175,55,0.15)', fontSize: '0.75rem', color: 'var(--gold-jewel)', fontWeight: 'bold' }}>
-                      👇 Sugerencias encontradas (toca para autorrellenar):
+                    <div style={{ padding: '6px 10px', background: 'rgba(212,175,55,0.15)', fontSize: '0.75rem', color: 'var(--gold-jewel)', fontWeight: 'bold', display: 'flex', justifyContent: 'space-between' }}>
+                      <span>👇 Toca tu nombre para seleccionar:</span>
+                      <span style={{ cursor: 'pointer' }} onClick={() => setShowDropdown(false)}>×</span>
                     </div>
                     {sugerencias.map(cli => (
                       <div
                         key={cli.id}
                         onClick={() => seleccionarSugerencia(cli)}
                         style={{
-                          padding: '8px 12px',
+                          padding: '10px 12px',
                           cursor: 'pointer',
                           borderBottom: '1px solid rgba(255,255,255,0.06)',
                           display: 'flex',
@@ -1740,10 +1789,7 @@ export default function Tienda({ session, onNuevoPedido, onBackToHome, onGoToCit
                         onMouseEnter={(e) => e.currentTarget.style.background = 'rgba(39, 174, 96, 0.25)'}
                         onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
                       >
-                        <div>
-                          <div style={{ fontWeight: 'bold', color: '#fff', fontSize: '0.9rem' }}>👤 {cli.nombre}</div>
-                          <div style={{ color: 'var(--gold-jewel)', fontSize: '0.75rem' }}>RUT: {cli.rut}</div>
-                        </div>
+                        <div style={{ fontWeight: 'bold', color: '#fff', fontSize: '0.92rem' }}>👤 {cli.nombre}</div>
                         {cli.cortes_acumulados > 0 && (
                           <span style={{ fontSize: '0.75rem', color: 'var(--green-emerald-light)' }}>⭐ {cli.cortes_acumulados} cortes</span>
                         )}
@@ -1753,57 +1799,20 @@ export default function Tienda({ session, onNuevoPedido, onBackToHome, onGoToCit
                 )}
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-                <label style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>Nombre Completo:</label>
-                {clienteEncontrado && clienteEncontrado.nombre && (
-                  <span style={{ color: 'var(--green-emerald-light)', fontSize: '0.75rem', background: 'rgba(39, 174, 96, 0.2)', padding: '2px 6px', borderRadius: '10px' }}>
-                    ✨ Autorrellenado con éxito
-                  </span>
-                )}
+              <div>
+                <label style={{ display: 'block', fontSize: '0.82rem', color: 'var(--text-secondary)', marginBottom: '4px', fontWeight: 'bold' }}>
+                  📱 WhatsApp / Teléfono:
+                </label>
+                <input 
+                  type="tel" 
+                  className="input-field" 
+                  placeholder="Ej: +569 1234 5678" 
+                  value={telefonoCliente} 
+                  onChange={(e) => setTelefonoCliente(e.target.value)} 
+                  required
+                  style={{ marginBottom: '0' }}
+                />
               </div>
-              <input 
-                type="text" 
-                className="input-field" 
-                placeholder="Tu Nombre y Apellido" 
-                value={nombreCliente} 
-                onChange={(e) => setNombreCliente(e.target.value)} 
-                required 
-                style={{ 
-                  marginBottom: '10px',
-                  border: clienteEncontrado?.nombre ? '1px solid var(--green-emerald-light)' : '1px solid rgba(255,255,255,0.1)'
-                }}
-              />
-
-              {/* VALIDACIÓN DE TELÉFONO EN TIENDA */}
-              {clienteEncontrado && (!clienteEncontrado.telefono || clienteEncontrado.telefono.trim() === '') ? (
-                <div style={{ marginTop: '5px', background: 'rgba(212, 175, 55, 0.12)', border: '1px solid var(--gold-jewel)', padding: '10px', borderRadius: '8px', marginBottom: '10px' }}>
-                  <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.8rem', marginBottom: '4px', color: 'var(--gold-jewel)', fontWeight: 'bold' }}>
-                    <span>📱 Falta tu Teléfono / WhatsApp:</span>
-                    <span style={{ fontSize: '0.7rem', color: '#fff' }}>(Para avisos de tu orden)</span>
-                  </label>
-                  <input 
-                    type="tel" 
-                    className="input-field" 
-                    placeholder="Ej: +56912345678" 
-                    value={telefonoCliente} 
-                    onChange={(e) => setTelefonoCliente(e.target.value)} 
-                    style={{ marginBottom: '0', background: 'rgba(0,0,0,0.3)', border: '1px solid var(--gold-jewel)', color: '#fff' }}
-                    required 
-                  />
-                </div>
-              ) : (
-                <div style={{ marginBottom: '10px' }}>
-                  <label style={{ display: 'block', fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Teléfono / WhatsApp:</label>
-                  <input 
-                    type="tel" 
-                    className="input-field" 
-                    placeholder="+569..." 
-                    value={telefonoCliente} 
-                    onChange={(e) => setTelefonoCliente(e.target.value)} 
-                    style={{ marginBottom: '0' }}
-                  />
-                </div>
-              )}
             </div>
 
             {/* Selección de Método de Pago */}
@@ -1828,11 +1837,40 @@ export default function Tienda({ session, onNuevoPedido, onBackToHome, onGoToCit
                     <input type="radio" name="metodoPago" value="transferencia" checked={metodoPago === 'transferencia'} onChange={() => setMetodoPago('transferencia')} />
                     <div>
                       <strong>🏦 Transferencia Bancaria</strong>
-                      <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>Datos directos para comprobante inmediato</div>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>Mercado Pago • Ronald Correa Ortiz</div>
                     </div>
                   </div>
                   <img src="/botones/transferir.png" alt="Transferir" style={{ height: '36px', objectFit: 'contain' }} />
                 </label>
+
+                {metodoPago === 'transferencia' && (
+                  <div style={{ background: 'rgba(39, 174, 96, 0.14)', border: '1px solid var(--green-emerald-light)', borderRadius: '10px', padding: '12px 14px', fontSize: '0.84rem', lineHeight: '1.6' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                      <strong style={{ color: 'var(--green-emerald-light)' }}>🏦 Datos Cuenta Transferencia:</strong>
+                      <button
+                        type="button"
+                        onClick={copiarDatosBancarios}
+                        style={{
+                          background: copiadoBanco ? 'var(--green-emerald-light)' : 'rgba(212,175,55,0.2)',
+                          color: copiadoBanco ? '#000' : 'var(--gold-jewel)',
+                          border: '1px solid var(--gold-jewel)',
+                          borderRadius: '6px',
+                          padding: '3px 8px',
+                          fontSize: '0.72rem',
+                          fontWeight: 'bold',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        {copiadoBanco ? '✅ Copiado' : '📋 Copiar'}
+                      </button>
+                    </div>
+                    <div><strong>Titular:</strong> Ronald Correa Ortiz</div>
+                    <div><strong>RUT:</strong> 26.438.414-1</div>
+                    <div><strong>Banco:</strong> Mercado Pago</div>
+                    <div><strong>Tipo de Cuenta:</strong> Cuenta Vista</div>
+                    <div><strong>N° Cuenta:</strong> 1088705766</div>
+                  </div>
+                )}
               </div>
             </div>
 

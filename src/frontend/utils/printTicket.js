@@ -136,7 +136,6 @@ export const printThermalTicket = ({
   <div class="row"><span class="bold">COMPROBANTE:</span><span class="bold">${folio || 'TICKET DE VENTA'}</span></div>
   <div class="row"><span>FECHA:</span><span>${fechaStr}</span></div>
   <div class="row"><span class="bold">CLIENTE:</span><span class="bold">${cliente}</span></div>
-  ${rut ? `<div class="row"><span>RUT:</span><span>${rut}</span></div>` : ''}
   ${telefono ? `<div class="row"><span>TELÉFONO:</span><span>${telefono}</span></div>` : ''}
   ${barbero ? `<div class="row"><span>ATENDIDO POR:</span><span class="bold">${barbero}</span></div>` : ''}
   <div class="row"><span>MÉTODO DE PAGO:</span><span class="bold">${metodoPago}</span></div>

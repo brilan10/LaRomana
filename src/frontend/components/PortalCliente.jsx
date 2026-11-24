@@ -3,9 +3,13 @@ import { API_URL } from '../App';
 import { formatRut } from '../utils/rut';
 import { resolveImageUrl } from '../utils/imageHelper';
 
-export default function PortalCliente({ session, onBackToHome, onGoToTienda }) {
+export default function PortalCliente({ session, onBackToHome, onGoToTienda, initialModoVista }) {
   // Pestaña principal: 'agendar' o 'mis_citas'
-  const [modoVista, setModoVista] = useState('agendar');
+  const [modoVista, setModoVista] = useState(initialModoVista || 'agendar');
+
+  useEffect(() => {
+    if (initialModoVista) setModoVista(initialModoVista);
+  }, [initialModoVista]);
 
   // Citas State
   const [step, setStep] = useState(1);
@@ -14,19 +18,18 @@ export default function PortalCliente({ session, onBackToHome, onGoToTienda }) {
   const [selectedFecha, setSelectedFecha] = useState(null);
   const [selectedHora, setSelectedHora] = useState(null);
   
-  // Cliente RUT State
-  const [rut, setRut] = useState(session?.usuario?.rut || '');
+  // Cliente State (Solo Nombre y Apellido + WhatsApp, SIN RUT)
   const [nombreCliente, setNombreCliente] = useState(session?.usuario?.nombre || '');
   const [telefonoCliente, setTelefonoCliente] = useState(session?.usuario?.telefono || '');
   const [clienteEncontrado, setClienteEncontrado] = useState(null);
   const [sugerencias, setSugerencias] = useState([]);
   const [showDropdown, setShowDropdown] = useState(false);
-  const [buscandoRut, setBuscandoRut] = useState(false);
+  const [buscandoCliente, setBuscandoCliente] = useState(false);
   const [isConfirmed, setIsConfirmed] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Estados para "Mis Citas Agendadas" (Punto 3: Cliente elimina/cancela hora)
-  const [rutConsulta, setRutConsulta] = useState(session?.usuario?.rut || '');
+  // Estados para "Mis Citas Agendadas" (búsqueda por Nombre o WhatsApp)
+  const [busquedaConsulta, setBusquedaConsulta] = useState(session?.usuario?.nombre || session?.usuario?.telefono || '');
   const [misCitas, setMisCitas] = useState([]);
   const [loadingMisCitas, setLoadingMisCitas] = useState(false);
   const [mensajeCancelacion, setMensajeCancelacion] = useState(null);
@@ -82,14 +85,14 @@ export default function PortalCliente({ session, onBackToHome, onGoToTienda }) {
     }
   }, [selectedBarbero, selectedFecha]);
 
-  // Si el usuario ya está en sesión o cambia a Mis Citas, cargar sus citas
-  const fetchMisCitasCliente = async (rutABuscar) => {
-    const rutFinal = rutABuscar || rutConsulta || rut || session?.usuario?.rut;
-    if (!rutFinal && !session?.usuario?.id) return;
+  // Si el usuario ya está en sesión o cambia a Mis Citas, cargar sus citas por Nombre o WhatsApp
+  const fetchMisCitasCliente = async (qABuscar) => {
+    const qFinal = (qABuscar !== undefined ? qABuscar : (busquedaConsulta || nombreCliente || telefonoCliente || session?.usuario?.nombre || '')).trim();
+    if (!qFinal && !session?.usuario?.id) return;
     setLoadingMisCitas(true);
     setMensajeCancelacion(null);
     try {
-      const resp = await fetch(`${API_URL}/api.php?action=get_citas_cliente&rut=${encodeURIComponent(rutFinal || '')}&cliente_id=${session?.usuario?.id || ''}`);
+      const resp = await fetch(`${API_URL}/api.php?action=get_citas_cliente&q=${encodeURIComponent(qFinal || '')}&cliente_id=${session?.usuario?.id || ''}`);
       const data = await resp.json();
       setMisCitas(Array.isArray(data) ? data : []);
     } catch (e) {
@@ -100,42 +103,44 @@ export default function PortalCliente({ session, onBackToHome, onGoToTienda }) {
   };
 
   useEffect(() => {
-    if (modoVista === 'mis_citas') {
+    if (modoVista === 'mis_citas' && (busquedaConsulta || nombreCliente || telefonoCliente || session?.usuario?.id)) {
       fetchMisCitasCliente();
     }
   }, [modoVista]);
 
-  // Manejar cambio y búsqueda de RUT / Nombre en tiempo real
-  const handleRutChange = async (e) => {
+  // Manejar cambio y búsqueda de Nombre y Apellido en tiempo real (SIN pedir ni mostrar RUT)
+  const handleNombreChange = async (e) => {
     const rawVal = e.target.value;
-    const formatted = formatRut(rawVal);
-    setRut(formatted);
-    setRutConsulta(formatted);
+    setNombreCliente(rawVal);
+    setBusquedaConsulta(rawVal);
 
-    const clean = rawVal.replace(/[^0-9kK]/g, '');
-    if (clean.length >= 2) {
-      setBuscandoRut(true);
+    const qTrim = rawVal.trim();
+    if (qTrim.length >= 2) {
+      setBuscandoCliente(true);
       try {
-        const resp = await fetch(`${API_URL}/api.php?action=search_clientes&q=${encodeURIComponent(clean)}`);
+        const resp = await fetch(`${API_URL}/api.php?action=search_clientes&q=${encodeURIComponent(qTrim)}`);
         const data = await resp.json();
         if (Array.isArray(data) && data.length > 0) {
           setSugerencias(data);
           setShowDropdown(true);
-          const exact = data.find(c => c.rut.replace(/[^0-9kK]/gi, '').toUpperCase() === clean.toUpperCase());
+          const exact = data.find(c => (c.nombre || '').trim().toLowerCase() === qTrim.toLowerCase());
           if (exact) {
             setClienteEncontrado(exact);
-            setNombreCliente(exact.nombre);
-            setTelefonoCliente(exact.telefono || '');
+            if (exact.telefono && !telefonoCliente) {
+              setTelefonoCliente(exact.telefono);
+            }
+          } else {
+            setClienteEncontrado(null);
           }
         } else {
           setSugerencias([]);
           setShowDropdown(false);
-          if (clean.length >= 8) setClienteEncontrado(false);
+          setClienteEncontrado(false);
         }
       } catch (err) {
         setSugerencias([]);
       } finally {
-        setBuscandoRut(false);
+        setBuscandoCliente(false);
       }
     } else {
       setSugerencias([]);
@@ -145,10 +150,9 @@ export default function PortalCliente({ session, onBackToHome, onGoToTienda }) {
   };
 
   const seleccionarSugerencia = (cli) => {
-    setRut(cli.rut);
-    setRutConsulta(cli.rut);
     setNombreCliente(cli.nombre);
-    setTelefonoCliente(cli.telefono || '');
+    setBusquedaConsulta(cli.nombre);
+    if (cli.telefono) setTelefonoCliente(cli.telefono);
     setClienteEncontrado(cli);
     setSugerencias([]);
     setShowDropdown(false);
@@ -163,7 +167,6 @@ export default function PortalCliente({ session, onBackToHome, onGoToTienda }) {
     setSelectedServicios([]);
     setSelectedBarbero(null);
     setSelectedHora(null);
-    setRut('');
     setNombreCliente('');
     setTelefonoCliente('');
     setClienteEncontrado(null);
@@ -183,7 +186,6 @@ export default function PortalCliente({ session, onBackToHome, onGoToTienda }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           cita_id: citaId,
-          rut: rutConsulta || rut || session?.usuario?.rut,
           cliente_id: session?.usuario?.id || clienteEncontrado?.id || null
         })
       });
@@ -203,8 +205,13 @@ export default function PortalCliente({ session, onBackToHome, onGoToTienda }) {
   };
 
   const handleConfirm = async () => {
-    if (!rut || rut.length < 8) {
-      alert('Por favor, ingresa un RUT válido para tu cita.');
+    if (!nombreCliente || nombreCliente.trim().length < 2) {
+      alert('Por favor, ingresa tu Nombre y Apellido para confirmar tu cita.');
+      return;
+    }
+
+    if (!telefonoCliente || telefonoCliente.trim().length < 6) {
+      alert('Por favor, ingresa tu número de WhatsApp para tu cita.');
       return;
     }
 
@@ -233,9 +240,8 @@ export default function PortalCliente({ session, onBackToHome, onGoToTienda }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           cliente_id: session?.usuario?.id || clienteEncontrado?.id || null,
-          rut: rut,
-          nombre: nombreCliente || (clienteEncontrado?.nombre || 'Cliente ' + rut.substring(0, 8)),
-          telefono: telefonoCliente || null,
+          nombre: nombreCliente.trim(),
+          telefono: telefonoCliente.trim(),
           trabajador_id: selectedBarbero,
           fecha: selectedFecha,
           hora: selectedHora,
@@ -251,9 +257,10 @@ export default function PortalCliente({ session, onBackToHome, onGoToTienda }) {
           fecha: selectedFecha,
           hora: selectedHora,
           total: totalServicios,
-          cliente: nombreCliente || 'Cliente',
-          rut: rut
+          cliente: nombreCliente.trim(),
+          telefono: telefonoCliente.trim()
         });
+        setBusquedaConsulta(nombreCliente.trim());
 
         // Limpiar el formulario
         setStep(1);
@@ -280,7 +287,7 @@ export default function PortalCliente({ session, onBackToHome, onGoToTienda }) {
           <div style={{ fontSize: '3.5rem', marginBottom: '8px' }}>✂️</div>
           <h2 style={{ color: 'var(--green-emerald-light)', marginBottom: '5px' }}>¡Cita Confirmada!</h2>
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', marginBottom: '18px' }}>
-            Presenta tu RUT en recepción al llegar.
+            Indica tu nombre en recepción al llegar a la barbería.
           </p>
 
           <div style={{ background: 'rgba(255,255,255,0.05)', padding: '16px', borderRadius: '10px', textAlign: 'left', marginBottom: '18px', fontSize: '0.9rem', lineHeight: '1.7' }}>
@@ -288,8 +295,8 @@ export default function PortalCliente({ session, onBackToHome, onGoToTienda }) {
               <span style={{ color: 'var(--text-secondary)' }}>N° Cita:</span>
               <strong style={{ color: 'var(--gold-jewel)', fontSize: '1.1rem' }}>#CTA-{String(isConfirmed.citaId).padStart(4, '0')}</strong>
             </div>
-            <div><strong>RUT:</strong> {isConfirmed.rut}</div>
             <div><strong>Cliente:</strong> {isConfirmed.cliente}</div>
+            {isConfirmed.telefono && <div><strong>WhatsApp:</strong> {isConfirmed.telefono}</div>}
             <div><strong>Barbero:</strong> {isConfirmed.barbero}</div>
             <div><strong>Fecha:</strong> {isConfirmed.fecha} a las {isConfirmed.hora} hrs</div>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '8px', paddingTop: '8px', borderTop: '1px solid rgba(255,255,255,0.1)', fontSize: '1.05rem' }}>
@@ -415,23 +422,23 @@ export default function PortalCliente({ session, onBackToHome, onGoToTienda }) {
         </button>
       </div>
 
-      {/* --- SECCIÓN MIS CITAS AGENDADAS (PUNTO 3) --- */}
+      {/* --- SECCIÓN MIS CITAS AGENDADAS (SIN RUT: BÚSQUEDA POR NOMBRE O WHATSAPP) --- */}
       {modoVista === 'mis_citas' && (
         <div className="card" style={{ border: '1px solid rgba(212,175,55,0.3)', padding: '18px', animation: 'fadeIn 0.25s ease' }}>
           <h3 style={{ color: 'var(--gold-jewel)', margin: '0 0 8px 0', fontSize: '1.05rem' }}>
             📋 Consulta y Cancela tus Citas
           </h3>
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.82rem', marginBottom: '14px' }}>
-            Ingresa tu RUT para consultar tus horas reservadas y cancelarlas si no podrás asistir.
+            Ingresa tu Nombre y Apellido (o tu WhatsApp) para consultar tus horas reservadas y cancelarlas si no podrás asistir.
           </p>
 
-          <form onSubmit={(e) => { e.preventDefault(); fetchMisCitasCliente(rutConsulta); }} style={{ display: 'flex', gap: '8px', marginBottom: '16px' }}>
+          <form onSubmit={(e) => { e.preventDefault(); fetchMisCitasCliente(busquedaConsulta); }} style={{ display: 'flex', gap: '8px', marginBottom: '16px' }}>
             <input 
               type="text" 
               className="input-field" 
-              placeholder="Ingresa tu RUT (ej: 19123456-7)" 
-              value={rutConsulta} 
-              onChange={e => setRutConsulta(formatRut(e.target.value))} 
+              placeholder="Tu Nombre y Apellido o WhatsApp" 
+              value={busquedaConsulta} 
+              onChange={e => setBusquedaConsulta(e.target.value)} 
               style={{ margin: 0, flex: 1, fontWeight: 'bold' }} 
               required
             />
@@ -458,7 +465,7 @@ export default function PortalCliente({ session, onBackToHome, onGoToTienda }) {
           ) : misCitas.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '25px', color: '#888', background: 'rgba(255,255,255,0.02)', borderRadius: '10px' }}>
               <div style={{ fontSize: '2rem', marginBottom: '8px' }}>📅</div>
-              <p style={{ margin: 0, fontSize: '0.9rem' }}>No tienes citas activas agendadas con este RUT.</p>
+              <p style={{ margin: 0, fontSize: '0.9rem' }}>No tienes citas activas agendadas con ese nombre o WhatsApp.</p>
               <button 
                 type="button" 
                 className="btn-outline-gold" 
@@ -717,30 +724,41 @@ export default function PortalCliente({ session, onBackToHome, onGoToTienda }) {
             </div>
           )}
 
-          {/* --- PASO 4: RUT DEL CLIENTE --- */}
+          {/* --- PASO 4: NOMBRE Y WHATSAPP DEL CLIENTE (SIN RUT) --- */}
           {step >= 4 && (
             <div className="card" style={{ marginBottom: '15px', border: '1px solid var(--gold-jewel)' }}>
-              <h3 style={{ marginBottom: '8px', color: 'var(--gold-jewel)', fontSize: '1.05rem' }}>🪪 4. Ingresa tu RUT para confirmar</h3>
-              <p style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', marginBottom: '12px' }}>
-                Solo necesitamos tu RUT. Si ya eres cliente, cargará tu historial automáticamente.
+              <h3 style={{ marginBottom: '6px', color: 'var(--gold-jewel)', fontSize: '1.05rem' }}>👤 4. Tus Datos para Confirmar</h3>
+              <p style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', marginBottom: '14px' }}>
+                Ingresa tu Nombre y Apellido y tu número de WhatsApp para reservar tu hora.
               </p>
 
-              <div style={{ marginBottom: '12px', position: 'relative' }}>
-                <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: '4px', fontWeight: '500' }}>RUT del Cliente:</label>
+              <div style={{ marginBottom: '14px', position: 'relative' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '5px' }}>
+                  <label style={{ fontSize: '0.88rem', fontWeight: 'bold', color: 'var(--gold-jewel)' }}>👤 Nombre y Apellido:</label>
+                  {clienteEncontrado && clienteEncontrado.nombre && (
+                    <span style={{ color: 'var(--green-emerald-light)', fontSize: '0.75rem', background: 'rgba(39, 174, 96, 0.2)', padding: '2px 8px', borderRadius: '12px', fontWeight: 'bold' }}>
+                      ✨ Cliente Reconocido
+                    </span>
+                  )}
+                </div>
                 <input 
                   type="text" 
                   className="input-field" 
-                  placeholder="Ej: 19123456-7" 
-                  value={rut} 
-                  onChange={handleRutChange}
+                  placeholder="Ej: Juan Pérez" 
+                  value={nombreCliente} 
+                  onChange={handleNombreChange}
                   onFocus={() => sugerencias.length > 0 && setShowDropdown(true)}
-                  maxLength={12}
-                  style={{ fontSize: '1.1rem', letterSpacing: '1px', fontWeight: 'bold' }}
+                  style={{ 
+                    fontSize: '1.05rem', 
+                    fontWeight: 'bold', 
+                    marginBottom: '0',
+                    border: clienteEncontrado ? '2px solid var(--green-emerald-light)' : undefined
+                  }}
                   required 
                 />
-                {buscandoRut && <span style={{ fontSize: '0.75rem', color: 'var(--gold-jewel)' }}>🔍 Buscando en la base de datos...</span>}
+                {buscandoCliente && <span style={{ fontSize: '0.75rem', color: 'var(--gold-jewel)', display: 'block', marginTop: '4px' }}>🔍 Buscando tu nombre...</span>}
 
-                {/* DROPDOWN DE SUGERENCIAS */}
+                {/* DROPDOWN DE SUGERENCIAS: SOLO MUESTRA NOMBRE Y APELLIDO */}
                 {showDropdown && sugerencias.length > 0 && (
                   <div style={{
                     position: 'absolute',
@@ -755,15 +773,16 @@ export default function PortalCliente({ session, onBackToHome, onGoToTienda }) {
                     maxHeight: '220px',
                     overflowY: 'auto'
                   }}>
-                    <div style={{ padding: '6px 12px', background: 'rgba(212,175,55,0.15)', fontSize: '0.75rem', color: 'var(--gold-jewel)', fontWeight: 'bold', borderBottom: '1px solid rgba(255,255,255,0.1)' }}>
-                      👇 Clientes encontrados en La Romana (toca para autorrellenar):
+                    <div style={{ padding: '6px 12px', background: 'rgba(212,175,55,0.15)', fontSize: '0.75rem', color: 'var(--gold-jewel)', fontWeight: 'bold', borderBottom: '1px solid rgba(255,255,255,0.1)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span>👇 Selecciona tu nombre si ya eres cliente:</span>
+                      <span style={{ cursor: 'pointer', fontSize: '1rem' }} onClick={() => setShowDropdown(false)}>×</span>
                     </div>
                     {sugerencias.map(cli => (
                       <div
                         key={cli.id}
                         onClick={() => seleccionarSugerencia(cli)}
                         style={{
-                          padding: '10px 14px',
+                          padding: '11px 14px',
                           cursor: 'pointer',
                           borderBottom: '1px solid rgba(255,255,255,0.06)',
                           display: 'flex',
@@ -774,12 +793,9 @@ export default function PortalCliente({ session, onBackToHome, onGoToTienda }) {
                         onMouseEnter={(e) => e.currentTarget.style.background = 'rgba(39, 174, 96, 0.25)'}
                         onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
                       >
-                        <div>
-                          <div style={{ fontWeight: 'bold', color: '#fff', fontSize: '0.95rem' }}>👤 {cli.nombre}</div>
-                          <div style={{ color: 'var(--gold-jewel)', fontSize: '0.8rem' }}>RUT: {cli.rut}</div>
-                        </div>
+                        <div style={{ fontWeight: 'bold', color: '#fff', fontSize: '0.96rem' }}>👤 {cli.nombre}</div>
                         {cli.cortes_acumulados > 0 && (
-                          <span style={{ fontSize: '0.75rem', background: 'rgba(39, 174, 96, 0.2)', color: 'var(--green-emerald-light)', padding: '2px 8px', borderRadius: '8px' }}>
+                          <span style={{ fontSize: '0.75rem', background: 'rgba(39, 174, 96, 0.2)', color: 'var(--green-emerald-light)', padding: '2px 8px', borderRadius: '8px', fontWeight: 'bold' }}>
                             ⭐ {cli.cortes_acumulados} cortes
                           </span>
                         )}
@@ -787,88 +803,32 @@ export default function PortalCliente({ session, onBackToHome, onGoToTienda }) {
                     ))}
                   </div>
                 )}
-                
-                {clienteEncontrado && clienteEncontrado.nombre && (
-                  <div style={{ marginTop: '12px' }}>
-                    <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.85rem', marginBottom: '5px', color: 'var(--gold-jewel)', fontWeight: 'bold' }}>
-                      <span>👤 Nombre y Apellido:</span>
-                      <span style={{ color: 'var(--green-emerald-light)', fontSize: '0.75rem', background: 'rgba(39, 174, 96, 0.2)', padding: '2px 8px', borderRadius: '12px' }}>
-                        ✨ Autorrellenado con éxito
-                      </span>
-                    </label>
-                    <input 
-                      type="text" 
-                      className="input-field" 
-                      value={nombreCliente} 
-                      onChange={(e) => setNombreCliente(e.target.value)} 
-                      style={{ border: '2px solid var(--green-emerald-light)', background: 'rgba(39, 174, 96, 0.1)', color: '#fff', fontWeight: 'bold', fontSize: '1rem', marginBottom: '8px' }}
-                      required 
-                    />
-                    
-                    {/* Pedir teléfono si falta */}
-                    {(!clienteEncontrado.telefono || clienteEncontrado.telefono.trim() === '') ? (
-                      <div style={{ marginTop: '8px', background: 'rgba(212, 175, 55, 0.12)', border: '1px solid var(--gold-jewel)', padding: '10px 12px', borderRadius: '8px' }}>
-                        <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.85rem', marginBottom: '5px', color: 'var(--gold-jewel)', fontWeight: 'bold' }}>
-                          <span>📱 Agrega tu Teléfono / WhatsApp:</span>
-                          <span style={{ fontSize: '0.75rem', color: '#fff' }}>(Para guardarlo en tu cuenta)</span>
-                        </label>
-                        <input 
-                          type="tel" 
-                          className="input-field" 
-                          placeholder="Ej: +56912345678" 
-                          value={telefonoCliente} 
-                          onChange={(e) => setTelefonoCliente(e.target.value)} 
-                          style={{ marginBottom: '0', background: 'rgba(0,0,0,0.4)', border: '1px solid var(--gold-jewel)', color: '#fff', fontSize: '0.95rem' }}
-                          required
-                        />
-                        <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
-                          * Te servirá para avisos de citas y órdenes de compra en la tienda.
-                        </div>
-                      </div>
-                    ) : (
-                      <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '4px', marginBottom: '8px' }}>
-                        📱 Teléfono registrado: <strong style={{ color: '#fff' }}>{clienteEncontrado.telefono}</strong>
-                      </div>
-                    )}
 
-                    {clienteEncontrado.cortes_acumulados > 0 && (
-                      <div style={{ fontSize: '0.82rem', color: 'var(--green-emerald-light)', marginTop: '8px', background: 'rgba(46, 204, 113, 0.12)', padding: '6px 10px', borderRadius: '6px', border: '1px solid rgba(46, 204, 113, 0.3)' }}>
-                        ⭐ Tienes <strong>{clienteEncontrado.cortes_acumulados}</strong> cortes acumulados en La Romana.
-                        <span style={{ display: 'block', color: 'var(--gold-jewel)', fontSize: '0.76rem', marginTop: '2px' }}>
-                          🎁 ¡Premio / Decant de regalo cada {metaCortesPremio} cortes! (Progreso: {clienteEncontrado.cortes_acumulados % metaCortesPremio}/{metaCortesPremio})
-                        </span>
-                      </div>
-                    )}
+                {/* Campo WhatsApp Siempre Visible */}
+                <div style={{ marginTop: '14px' }}>
+                  <label style={{ display: 'block', fontSize: '0.88rem', marginBottom: '5px', color: 'var(--gold-jewel)', fontWeight: 'bold' }}>
+                    📱 WhatsApp / Teléfono:
+                  </label>
+                  <input 
+                    type="tel" 
+                    className="input-field" 
+                    placeholder="Ej: +569 1234 5678" 
+                    value={telefonoCliente} 
+                    onChange={(e) => setTelefonoCliente(e.target.value)} 
+                    style={{ marginBottom: '0', fontSize: '1rem', fontWeight: 'bold' }}
+                    required
+                  />
+                  <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
+                    * Lo usamos para confirmarte la hora o avisarte cualquier novedad.
                   </div>
-                )}
+                </div>
 
-                {clienteEncontrado === false && rut.length >= 8 && (
-                  <div style={{ marginTop: '12px' }}>
-                    <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: '5px', color: 'var(--gold-jewel)', fontWeight: 'bold' }}>
-                      👤 Nombre y Apellido (Cliente Nuevo):
-                    </label>
-                    <input 
-                      type="text" 
-                      className="input-field" 
-                      placeholder="Ingresa tu Nombre y Apellido" 
-                      value={nombreCliente} 
-                      onChange={(e) => setNombreCliente(e.target.value)} 
-                      required 
-                      style={{ marginBottom: '10px' }}
-                    />
-
-                    <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: '5px', color: 'var(--gold-jewel)', fontWeight: 'bold' }}>
-                      📱 Teléfono / WhatsApp:
-                    </label>
-                    <input 
-                      type="tel" 
-                      className="input-field" 
-                      placeholder="Ej: +56912345678" 
-                      value={telefonoCliente} 
-                      onChange={(e) => setTelefonoCliente(e.target.value)} 
-                      required 
-                      style={{ marginBottom: '0' }}
-                    />
+                {clienteEncontrado && clienteEncontrado.cortes_acumulados > 0 && (
+                  <div style={{ fontSize: '0.82rem', color: 'var(--green-emerald-light)', marginTop: '12px', background: 'rgba(46, 204, 113, 0.12)', padding: '8px 12px', borderRadius: '8px', border: '1px solid rgba(46, 204, 113, 0.3)' }}>
+                    ⭐ Tienes <strong>{clienteEncontrado.cortes_acumulados}</strong> cortes acumulados en La Romana.
+                    <span style={{ display: 'block', color: 'var(--gold-jewel)', fontSize: '0.76rem', marginTop: '2px' }}>
+                      🎁 ¡Premio / Decant de regalo cada {metaCortesPremio} cortes! (Progreso: {clienteEncontrado.cortes_acumulados % metaCortesPremio}/{metaCortesPremio})
+                    </span>
                   </div>
                 )}
               </div>
@@ -876,8 +836,8 @@ export default function PortalCliente({ session, onBackToHome, onGoToTienda }) {
               <div style={{ textAlign: 'center', marginTop: '15px' }}>
                 <button 
                   className="btn-img-action" 
-                  style={{ width: '100%', maxWidth: '280px', opacity: (!rut || !selectedHora || isSubmitting) ? 0.5 : 1 }} 
-                  disabled={!rut || !selectedHora || isSubmitting} 
+                  style={{ width: '100%', maxWidth: '280px', opacity: (!nombreCliente.trim() || !telefonoCliente.trim() || !selectedHora || isSubmitting) ? 0.5 : 1 }} 
+                  disabled={!nombreCliente.trim() || !telefonoCliente.trim() || !selectedHora || isSubmitting} 
                   onClick={handleConfirm}
                 >
                   <img src="/botones/boton_agendar_hora.png" alt="Confirmar Cita" style={{ height: '52px', objectFit: 'contain' }} />
