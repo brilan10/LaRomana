@@ -22,6 +22,42 @@ $action = $_GET['action'] ?? '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'GET') {
     switch ($action) {
+        case 'get_fecha_servidor':
+            $tz = new DateTimeZone('America/Santiago');
+            $hoyDt = new DateTime('now', $tz);
+            $hoyStr = $hoyDt->format('Y-m-d');
+            $horaStr = $hoyDt->format('H:i');
+            $diasNombres = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+            $mesesNombres = ['', 'Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+            $diasDisponibles = [];
+            for ($i = 1; $i <= 10; $i++) {
+                $d = clone $hoyDt;
+                $d->modify("+$i day");
+                $w = (int)$d->format('w');
+                $diaNum = (int)$d->format('j');
+                $mesNum = (int)$d->format('n');
+                $fechaStr = $d->format('Y-m-d');
+                $label = ($i === 1)
+                    ? "Mañana ({$diasNombres[$w]} {$diaNum})"
+                    : "{$diasNombres[$w]} {$diaNum} {$mesesNombres[$mesNum]}";
+                $diasDisponibles[] = [
+                    'label' => $label,
+                    'fecha' => $fechaStr
+                ];
+            }
+            $mananaDt = clone $hoyDt;
+            $mananaDt->modify('+1 day');
+            $pasadoDt = clone $hoyDt;
+            $pasadoDt->modify('+2 day');
+            echo json_encode([
+                'fecha_hoy' => $hoyStr,
+                'fecha_manana' => $mananaDt->format('Y-m-d'),
+                'fecha_pasado_manana' => $pasadoDt->format('Y-m-d'),
+                'hora_actual' => $horaStr,
+                'anio' => (int)$hoyDt->format('Y'),
+                'dias_disponibles' => $diasDisponibles
+            ]);
+            break;
         case 'get_barberos':
             $stmt = $pdo->query("SELECT id, nombre, foto_perfil FROM trabajadores WHERE activo = 1");
             echo json_encode($stmt->fetchAll());
@@ -285,6 +321,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
             $telefono = isset($data['telefono']) ? trim($data['telefono']) : null;
             $montoCustom = (isset($data['monto']) && $data['monto'] !== null && $data['monto'] !== '') ? (float)$data['monto'] : null;
             $fechaCita = !empty($data['fecha']) ? trim($data['fecha']) : date('Y-m-d');
+            if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechaCita) || intval(substr($fechaCita, 0, 4)) < 2024) {
+                echo json_encode(["status" => "error", "error" => "La fecha seleccionada no es válida (" . htmlspecialchars($fechaCita) . "). Actualiza la app e intenta nuevamente."]);
+                break;
+            }
             $hoyActual = date('Y-m-d');
             $esPasado = ($fechaCita < $hoyActual);
             $esStaff = !empty($data['es_staff']) || !empty($data['marcar_pagada']);

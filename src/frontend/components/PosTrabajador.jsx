@@ -19,17 +19,41 @@ export default function PosTrabajador({ session, logout }) {
   const [agendados, setAgendados] = useState([]);
 
   // Helpers de fechas dinámicas (Punto 4: Agenda para hoy, mañana, pasado mañana)
-  const getOffsetDate = (offsetDays) => {
-    const d = new Date();
-    d.setDate(d.getDate() + offsetDays);
+  const getOffsetDate = (offsetDays, baseYmd = null) => {
+    let d;
+    if (baseYmd && /^\d{4}-\d{2}-\d{2}$/.test(baseYmd)) {
+      const [y, m, day] = baseYmd.split('-').map(Number);
+      d = new Date(y, m - 1, day + offsetDays, 12, 0, 0);
+    } else {
+      d = new Date();
+      d.setDate(d.getDate() + offsetDays);
+    }
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   };
 
-  const hoyISO = getOffsetDate(0);
-  const mananaISO = getOffsetDate(1);
-  const pasadoMananaISO = getOffsetDate(2);
+  const [hoyISO, setHoyISO] = useState(() => getOffsetDate(0));
+  const [mananaISO, setMananaISO] = useState(() => getOffsetDate(1));
+  const [pasadoMananaISO, setPasadoMananaISO] = useState(() => getOffsetDate(2));
 
-  const [fechaAgenda, setFechaAgenda] = useState(hoyISO);
+  const [fechaAgenda, setFechaAgenda] = useState(() => getOffsetDate(0));
+
+  useEffect(() => {
+    fetch(`${API_URL}/api.php?action=get_fecha_servidor`)
+      .then(r => r.json())
+      .then(srv => {
+        if (srv && srv.fecha_hoy) {
+          const h = srv.fecha_hoy;
+          const m = srv.fecha_manana || getOffsetDate(1, h);
+          const pm = srv.fecha_pasado_manana || getOffsetDate(2, h);
+          setHoyISO(h);
+          setMananaISO(m);
+          setPasadoMananaISO(pm);
+          setFechaAgenda(prev => (!prev || Number(prev.slice(0, 4)) < 2024 || prev === getOffsetDate(0)) ? h : prev);
+          setExpressData(prev => (!prev.fecha || Number(prev.fecha.slice(0, 4)) < 2024 || prev.fecha === getOffsetDate(0)) ? { ...prev, fecha: h } : prev);
+        }
+      })
+      .catch(() => {});
+  }, []);
   
   // Resumen de citas para próximos días y citas generales
   const [resumenAgenda, setResumenAgenda] = useState({});

@@ -126,12 +126,12 @@ export default function AdminDashboard({ session, logout }) {
   const [customCharts, setCustomCharts] = useState([]);
   
   // Calendario Interactivo
-  const hoyStr = new Date().toISOString().split('T')[0];
-  const [fechaCalendario, setFechaCalendario] = useState(hoyStr);
+  const [hoyStr, setHoyStr] = useState(() => formatDateYMD(new Date()));
+  const [fechaCalendario, setFechaCalendario] = useState(() => formatDateYMD(new Date()));
   const [vistaCalendario, setVistaCalendario] = useState('dia'); // dia, semana, mes
   const [showModalCita, setShowModalCita] = useState(false);
   const [nuevaCitaForm, setNuevaCitaForm] = useState({
-    fecha: new Date().toISOString().split('T')[0],
+    fecha: formatDateYMD(new Date()),
     rut: '',
     nombre: '',
     telefono: '',
@@ -224,11 +224,27 @@ export default function AdminDashboard({ session, logout }) {
   const [reportForm, setReportForm] = useState({ 
     metric: 'ingresos_cortes', 
     groupBy: 'fecha', 
-    startDate: new Date(new Date().setDate(1)).toISOString().split('T')[0], 
-    endDate: new Date().toISOString().split('T')[0], 
+    startDate: formatDateYMD(new Date(new Date().getFullYear(), new Date().getMonth(), 1)), 
+    endDate: formatDateYMD(new Date()), 
     chartType: 'line', 
     title: '' 
   });
+
+  useEffect(() => {
+    fetch(`${API_URL}/api.php?action=get_fecha_servidor`)
+      .then(r => r.json())
+      .then(srv => {
+        if (srv && srv.fecha_hoy) {
+          const localHoy = formatDateYMD(new Date());
+          setHoyStr(srv.fecha_hoy);
+          if (localHoy !== srv.fecha_hoy) {
+            setFechaCalendario(prev => (prev === localHoy || Number(prev.slice(0, 4)) < 2024) ? srv.fecha_hoy : prev);
+            setNuevaCitaForm(prev => (prev.fecha === localHoy || Number(prev.fecha.slice(0, 4)) < 2024) ? { ...prev, fecha: srv.fecha_hoy } : prev);
+          }
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const generarGrafico = async (e) => {
     e.preventDefault();
@@ -615,7 +631,7 @@ export default function AdminDashboard({ session, logout }) {
       total_bruto: Number(barbero.total_bruto || 0),
       total_ganancia_tienda: Number(barbero.total_ganancia_tienda || 0),
       detalle_dias: barbero.detalle_dias || [],
-      fecha_pago: yaPagado ? barbero.pago_info.fecha_pago : new Date().toISOString().split('T')[0],
+      fecha_pago: yaPagado ? barbero.pago_info.fecha_pago : (hoyStr || formatDateYMD(new Date())),
       metodo_pago: yaPagado ? barbero.pago_info.metodo_pago : 'Transferencia',
       numero_comprobante: yaPagado ? (barbero.pago_info.numero_comprobante || '') : '',
       notas: yaPagado ? (barbero.pago_info.notas || '') : '',
@@ -899,7 +915,7 @@ export default function AdminDashboard({ session, logout }) {
   };
 
   const irAHoy = () => {
-    const hoy = toYMD(new Date());
+    const hoy = hoyStr || toYMD(new Date());
     setFechaCalendario(hoy);
     cargarCalendario(hoy, vistaCalendario);
   };
@@ -3332,8 +3348,6 @@ export default function AdminDashboard({ session, logout }) {
       horas.push(`${String(h).padStart(2, '0')}:00`);
       if (h < 20) horas.push(`${String(h).padStart(2, '0')}:30`);
     }
-
-    const hoyStr = toYMD(new Date());
 
     // Filtrar trabajadores
     const trabajadoresFiltrados = trabajadores.filter(t => filtroBarberoCal === '' || String(t.id) === String(filtroBarberoCal));

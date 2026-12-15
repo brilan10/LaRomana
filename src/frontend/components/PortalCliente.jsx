@@ -39,7 +39,33 @@ export default function PortalCliente({ session, onBackToHome, onGoToTienda, ini
   const [horariosOcupados, setHorariosOcupados] = useState([]);
   const [metaCortesPremio, setMetaCortesPremio] = useState(3);
 
-  // Generar próximos días disponibles a partir de MAÑANA (Punto 2: Bloquear mismo día)
+  // Generar próximos días disponibles a partir de MAÑANA usando fecha oficial del servidor (evita relojes locales desfasados como 1993)
+  const buildDiasDesdeBase = (baseYmd) => {
+    const nombresDias = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+    const nombresMeses = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+    const [baseY, baseM, baseD] = (baseYmd || '').split('-').map(Number);
+    const baseValida = baseY >= 2024 && baseM >= 1 && baseM <= 12 && baseD >= 1 && baseD <= 31;
+    const now = new Date();
+    const y0 = baseValida ? baseY : now.getFullYear();
+    const m0 = baseValida ? (baseM - 1) : now.getMonth();
+    const d0 = baseValida ? baseD : now.getDate();
+
+    const lista = [];
+    for (let i = 1; i <= 10; i++) {
+      const d = new Date(y0, m0, d0 + i, 12, 0, 0);
+      const diaSemana = nombresDias[d.getDay()];
+      const diaNum = d.getDate();
+      const mes = nombresMeses[d.getMonth()];
+      const fechaStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(diaNum).padStart(2, '0')}`;
+      const label = i === 1 ? `Mañana (${diaSemana} ${diaNum})` : `${diaSemana} ${diaNum} ${mes}`;
+      lista.push({ label, fecha: fechaStr });
+    }
+    return lista;
+  };
+
+  const getLocalYMD = (dt = new Date()) => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+
+  const [hoyServidor, setHoyServidor] = useState(() => getLocalYMD(new Date()));
   const [diasDisponibles, setDiasDisponibles] = useState([]);
 
   useEffect(() => {
@@ -49,30 +75,36 @@ export default function PortalCliente({ session, onBackToHome, onGoToTienda, ini
       if (data?.meta_cortes_premio) setMetaCortesPremio(Number(data.meta_cortes_premio));
     }).catch(() => {});
 
-    // PUNTO 2: Bloquear agendas del mismo día para clientes online (empezar desde MAÑANA i=1)
-    const hoy = new Date();
-    const listaDias = [];
-    const nombresDias = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
-    const nombresMeses = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+    // Fallback local inicial si el dispositivo tiene fecha válida (>= 2024)
+    const now = new Date();
+    if (now.getFullYear() >= 2024) {
+      const localLista = buildDiasDesdeBase(getLocalYMD(now));
+      setDiasDisponibles(localLista);
+      if (localLista.length > 0) setSelectedFecha(localLista[0].fecha);
+    }
 
-    for (let i = 1; i <= 10; i++) {
-      const d = new Date();
-      d.setDate(hoy.getDate() + i);
-      const diaSemana = nombresDias[d.getDay()];
-      const diaNum = d.getDate();
-      const mes = nombresMeses[d.getMonth()];
-      const fechaStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(diaNum).padStart(2, '0')}`;
-      
-      const label = i === 1 ? `Mañana (${diaSemana} ${diaNum})` : `${diaSemana} ${diaNum} ${mes}`;
-      listaDias.push({
-        label: label,
-        fecha: fechaStr
+    // Obtener fecha oficial de Chile desde el servidor (evita problemas si el celular/PC del cliente tiene fecha 1993 o desfasada)
+    fetch(`${API_URL}/api.php?action=get_fecha_servidor`)
+      .then(r => r.json())
+      .then(srv => {
+        if (srv && srv.fecha_hoy) {
+          setHoyServidor(srv.fecha_hoy);
+          const srvLista = Array.isArray(srv.dias_disponibles) && srv.dias_disponibles.length > 0
+            ? srv.dias_disponibles
+            : buildDiasDesdeBase(srv.fecha_hoy);
+          setDiasDisponibles(srvLista);
+          if (srvLista.length > 0) {
+            setSelectedFecha(prev => (prev && srvLista.some(x => x.fecha === prev)) ? prev : srvLista[0].fecha);
+          }
+        }
+      })
+      .catch(() => {
+        if (now.getFullYear() < 2024) {
+          const fallbackLista = buildDiasDesdeBase(getLocalYMD(now));
+          setDiasDisponibles(fallbackLista);
+          if (fallbackLista.length > 0) setSelectedFecha(fallbackLista[0].fecha);
+        }
       });
-    }
-    setDiasDisponibles(listaDias);
-    if (listaDias.length > 0) {
-      setSelectedFecha(listaDias[0].fecha);
-    }
   }, []);
 
   // Consultar horarios ocupados en tiempo real
@@ -226,9 +258,9 @@ export default function PortalCliente({ session, onBackToHome, onGoToTienda, ini
       return;
     }
 
-    // PUNTO 2: Doble chequeo en frontend para evitar reservas del mismo día
-    const hoyStr = new Date().toISOString().split('T')[0];
-    if (selectedFecha <= hoyStr) {
+    // PUNTO 2: Doble chequeo en frontend para evitar reservas del mismo día (usando fecha de servidor/local sin desfase UTC)
+    const hoyStr = hoyServidor || getLocalYMD(new Date());
+    if (!selectedFecha || selectedFecha <= hoyStr) {
       alert('Por políticas de La Romana, no se pueden agendar citas para el mismo día vía online. Por favor agenda a partir de mañana o acércate a la barbería para atención por orden de llegada.');
       return;
     }

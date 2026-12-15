@@ -1,4 +1,4 @@
-const CACHE_NAME = 'laromana-v6';
+const CACHE_NAME = 'laromana-v7';
 const urlsToCache = [
   '/',
   '/index.html',

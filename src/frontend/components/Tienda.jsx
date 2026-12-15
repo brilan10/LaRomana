@@ -1667,7 +1667,7 @@ export default function Tienda({ session, onNuevoPedido, onBackToHome, onGoToCit
                               </div>
 
                               <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>
-                                📅 Fecha: {new Date(ped.fecha_creacion).toLocaleString('es-CL')}
+                                📅 Fecha: {ped.fecha_creacion ? new Date(String(ped.fecha_creacion).replace(' ', 'T')).toLocaleString('es-CL') : '-'}
                               </div>
 
                               <div style={{ fontSize: '0.85rem', color: '#fff', marginBottom: '8px' }}>
