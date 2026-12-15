@@ -498,6 +498,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         case 'get_liquidacion_barberos':
             $fecha_inicio = !empty($_GET['inicio']) ? trim($_GET['inicio']) : date('Y-m-01');
             $fecha_fin = !empty($_GET['fin']) ? trim($_GET['fin']) : date('Y-m-t');
+            if (!preg_match('/^20(2[4-9]|3[0-5])-\d{2}-\d{2}$/', $fecha_inicio)) {
+                $fecha_inicio = date('Y-m-01');
+            }
+            if (!preg_match('/^20(2[4-9]|3[0-5])-\d{2}-\d{2}$/', $fecha_fin)) {
+                $fecha_fin = date('Y-m-t');
+            }
             $barbero_id = !empty($_GET['barbero_id']) ? trim($_GET['barbero_id']) : 'todos';
 
             if ($fecha_inicio > $fecha_fin) {
@@ -1899,6 +1905,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
 
             if (!$trabajador_id || !$periodo_inicio || !$periodo_fin) {
                 echo json_encode(["status" => "error", "message" => "Faltan datos obligatorios del trabajador o período."]);
+                break;
+            }
+            if (!preg_match('/^20(2[4-9]|3[0-5])-\d{2}-\d{2}$/', $periodo_inicio) ||
+                !preg_match('/^20(2[4-9]|3[0-5])-\d{2}-\d{2}$/', $periodo_fin) ||
+                !preg_match('/^20(2[4-9]|3[0-5])-\d{2}-\d{2}$/', $fecha_pago)) {
+                echo json_encode(["status" => "error", "message" => "Las fechas del pago deben tener un año válido (2024 - 2035)."]);
                 break;
             }
 

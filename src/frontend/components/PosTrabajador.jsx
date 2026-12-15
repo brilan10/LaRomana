@@ -716,6 +716,8 @@ export default function PosTrabajador({ session, logout }) {
 
         <input 
           type="date" 
+          min="2024-01-01"
+          max="2035-12-31"
           className="input-field" 
           value={fechaAgenda} 
           onChange={e => cambiarFechaAgenda(e.target.value)} 
@@ -953,6 +955,8 @@ export default function PosTrabajador({ session, logout }) {
                  </div>
                  <input 
                    type="date" 
+                   min="2024-01-01"
+                   max="2035-12-31"
                    className="input-field" 
                    required 
                    value={expressData.fecha} 

@@ -16,6 +16,12 @@ const formatDateYMD = (d = new Date()) => {
   return `${year}-${month}-${day}`;
 };
 
+const isFechaValida = (ymd) => {
+  if (!ymd || typeof ymd !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return false;
+  const yr = parseInt(ymd.slice(0, 4), 10);
+  return yr >= 2024 && yr <= 2035;
+};
+
 const HORAS_CALENDARIO = [];
 for (let h = 10; h <= 19; h++) {
   HORAS_CALENDARIO.push(`${String(h).padStart(2, '0')}:00`);
@@ -237,9 +243,18 @@ export default function AdminDashboard({ session, logout }) {
         if (srv && srv.fecha_hoy) {
           const localHoy = formatDateYMD(new Date());
           setHoyStr(srv.fecha_hoy);
+          const [sy, sm] = srv.fecha_hoy.split('-').map(Number);
+          const srvInicioMes = `${sy}-${String(sm).padStart(2, '0')}-01`;
+          const srvFinMes = formatDateYMD(new Date(sy, sm, 0, 12, 0, 0));
           if (localHoy !== srv.fecha_hoy) {
-            setFechaCalendario(prev => (prev === localHoy || Number(prev.slice(0, 4)) < 2024) ? srv.fecha_hoy : prev);
-            setNuevaCitaForm(prev => (prev.fecha === localHoy || Number(prev.fecha.slice(0, 4)) < 2024) ? { ...prev, fecha: srv.fecha_hoy } : prev);
+            setFechaCalendario(prev => (prev === localHoy || !isFechaValida(prev)) ? srv.fecha_hoy : prev);
+            setNuevaCitaForm(prev => (prev.fecha === localHoy || !isFechaValida(prev.fecha)) ? { ...prev, fecha: srv.fecha_hoy } : prev);
+            setReportForm(prev => (!isFechaValida(prev.startDate) || !isFechaValida(prev.endDate) || prev.endDate === localHoy)
+              ? { ...prev, startDate: srvInicioMes, endDate: srv.fecha_hoy }
+              : prev
+            );
+            setLiqFechaInicio(prev => (!isFechaValida(prev) || prev.slice(0, 7) === localHoy.slice(0, 7)) ? srvInicioMes : prev);
+            setLiqFechaFin(prev => (!isFechaValida(prev) || prev.slice(0, 7) === localHoy.slice(0, 7)) ? srvFinMes : prev);
           }
         }
       })
@@ -406,7 +421,9 @@ export default function AdminDashboard({ session, logout }) {
 
   const aplicarPeriodoLiquidacion = (tipo, barberoParam) => {
     setLiqPeriodo(tipo);
-    const hoy = new Date();
+    const baseYmd = isFechaValida(hoyStr) ? hoyStr : formatDateYMD(new Date());
+    const [hy, hm, hd] = baseYmd.split('-').map(Number);
+    const hoy = new Date(hy, hm - 1, hd, 12, 0, 0);
     let inicio = '';
     let fin = formatDateYMD(hoy);
     const barberoActual = barberoParam !== undefined ? barberoParam : (liqBarberoId || liqFiltrosRef.current?.barbero || 'todos');
@@ -425,18 +442,18 @@ export default function AdminDashboard({ session, logout }) {
         fin = `${anio}-${mesStr}-15`;
       } else {
         inicio = `${anio}-${mesStr}-16`;
-        const endOfMonth = new Date(anio, hoy.getMonth() + 1, 0);
+        const endOfMonth = new Date(anio, hoy.getMonth() + 1, 0, 12, 0, 0);
         fin = formatDateYMD(endOfMonth);
       }
     } else if (tipo === 'quincena_anterior') {
       const dia = hoy.getDate();
       if (dia <= 15) {
         // 2da quincena del mes anterior
-        const prevMonthDate = new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1);
+        const prevMonthDate = new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1, 12, 0, 0);
         const anioPrev = prevMonthDate.getFullYear();
         const mesPrevStr = String(prevMonthDate.getMonth() + 1).padStart(2, '0');
         inicio = `${anioPrev}-${mesPrevStr}-16`;
-        const endOfPrevMonth = new Date(anioPrev, prevMonthDate.getMonth() + 1, 0);
+        const endOfPrevMonth = new Date(anioPrev, prevMonthDate.getMonth() + 1, 0, 12, 0, 0);
         fin = formatDateYMD(endOfPrevMonth);
       } else {
         // 1ra quincena del mes actual
@@ -446,40 +463,35 @@ export default function AdminDashboard({ session, logout }) {
         fin = `${anio}-${mesStr}-15`;
       }
     } else if (tipo === 'esta_semana') {
-      const d = new Date();
-      const day = d.getDay();
-      const diff = d.getDate() - day + (day === 0 ? -6 : 1);
-      const startOfWeek = new Date(d.setDate(diff));
+      const day = hoy.getDay();
+      const diff = hoy.getDate() - day + (day === 0 ? -6 : 1);
+      const startOfWeek = new Date(hoy.getFullYear(), hoy.getMonth(), diff, 12, 0, 0);
       inicio = formatDateYMD(startOfWeek);
-      const endOfWeek = new Date(startOfWeek);
-      endOfWeek.setDate(startOfWeek.getDate() + 6);
+      const endOfWeek = new Date(startOfWeek.getFullYear(), startOfWeek.getMonth(), startOfWeek.getDate() + 6, 12, 0, 0);
       fin = formatDateYMD(endOfWeek);
     } else if (tipo === 'semana_anterior') {
-      const d = new Date();
-      const day = d.getDay();
-      const diff = d.getDate() - day + (day === 0 ? -6 : 1) - 7;
-      const startOfPrevWeek = new Date(d.setDate(diff));
+      const day = hoy.getDay();
+      const diff = hoy.getDate() - day + (day === 0 ? -6 : 1) - 7;
+      const startOfPrevWeek = new Date(hoy.getFullYear(), hoy.getMonth(), diff, 12, 0, 0);
       inicio = formatDateYMD(startOfPrevWeek);
-      const endOfPrevWeek = new Date(startOfPrevWeek);
-      endOfPrevWeek.setDate(startOfPrevWeek.getDate() + 6);
+      const endOfPrevWeek = new Date(startOfPrevWeek.getFullYear(), startOfPrevWeek.getMonth(), startOfPrevWeek.getDate() + 6, 12, 0, 0);
       fin = formatDateYMD(endOfPrevWeek);
     } else if (tipo === 'este_mes') {
       inicio = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-01`;
-      const endOfMonth = new Date(hoy.getFullYear(), hoy.getMonth() + 1, 0);
+      const endOfMonth = new Date(hoy.getFullYear(), hoy.getMonth() + 1, 0, 12, 0, 0);
       fin = formatDateYMD(endOfMonth);
     } else if (tipo === 'mes_anterior') {
-      const prevMonth = new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1);
+      const prevMonth = new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1, 12, 0, 0);
       inicio = `${prevMonth.getFullYear()}-${String(prevMonth.getMonth() + 1).padStart(2, '0')}-01`;
-      const endOfPrevMonth = new Date(hoy.getFullYear(), hoy.getMonth(), 0);
+      const endOfPrevMonth = new Date(hoy.getFullYear(), hoy.getMonth(), 0, 12, 0, 0);
       fin = formatDateYMD(endOfPrevMonth);
     } else if (tipo === 'ultimos_30') {
-      const hace30 = new Date();
-      hace30.setDate(hoy.getDate() - 30);
+      const hace30 = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - 30, 12, 0, 0);
       inicio = formatDateYMD(hace30);
       fin = formatDateYMD(hoy);
     }
 
-    if (inicio) {
+    if (inicio && isFechaValida(inicio) && isFechaValida(fin)) {
       setLiqFechaInicio(inicio);
       setLiqFechaFin(fin);
       cargarLiquidaciones(inicio, fin, barberoActual);
@@ -573,8 +585,12 @@ export default function AdminDashboard({ session, logout }) {
     finParam,
     barberoParam
   ) => {
-    const inicio = (inicioParam !== undefined && inicioParam !== null && inicioParam !== '') ? inicioParam : (liqFechaInicio || liqFiltrosRef.current?.inicio || formatDateYMD(new Date(new Date().setDate(1))));
-    const fin = (finParam !== undefined && finParam !== null && finParam !== '') ? finParam : (liqFechaFin || liqFiltrosRef.current?.fin || formatDateYMD(new Date()));
+    const rawInicio = (inicioParam !== undefined && inicioParam !== null && inicioParam !== '') ? inicioParam : (liqFechaInicio || liqFiltrosRef.current?.inicio || formatDateYMD(new Date(new Date().setDate(1))));
+    const rawFin = (finParam !== undefined && finParam !== null && finParam !== '') ? finParam : (liqFechaFin || liqFiltrosRef.current?.fin || formatDateYMD(new Date()));
+    const baseYmd = isFechaValida(hoyStr) ? hoyStr : formatDateYMD(new Date());
+    const [by, bm] = baseYmd.split('-').map(Number);
+    const inicio = isFechaValida(rawInicio) ? rawInicio : (isFechaValida(liqFiltrosRef.current?.inicio) ? liqFiltrosRef.current.inicio : `${by}-${String(bm).padStart(2, '0')}-01`);
+    const fin = isFechaValida(rawFin) ? rawFin : (isFechaValida(liqFiltrosRef.current?.fin) ? liqFiltrosRef.current.fin : formatDateYMD(new Date(by, bm, 0, 12, 0, 0)));
     const barbero = (barberoParam !== undefined && barberoParam !== null) ? barberoParam : (liqBarberoId || liqFiltrosRef.current?.barbero || 'todos');
 
     // Sincronizar estados locales inmediatamente
@@ -643,6 +659,10 @@ export default function AdminDashboard({ session, logout }) {
   const handleGuardarPago = async (e, autoPrint = false) => {
     if (e && e.preventDefault) e.preventDefault();
     if (!pagoModalData) return;
+    if (!isFechaValida(pagoModalData.fecha_pago) || !isFechaValida(pagoModalData.periodo_inicio) || !isFechaValida(pagoModalData.periodo_fin)) {
+      showToast('⚠️ Verifica que el período y la fecha de pago tengan un año válido (2024 - 2035).', 'error');
+      return;
+    }
     setGuardandoPago(true);
     try {
       const res = await fetch(`${API_URL}/admin_api.php?action=registrar_pago_trabajador`, {
@@ -3962,6 +3982,8 @@ export default function AdminDashboard({ session, logout }) {
                 <span style={{ fontSize: '0.8rem', color: '#aaa' }}>Fecha:</span>
                 <input
                   type="date"
+                  min="2024-01-01"
+                  max="2035-12-31"
                   className="input-field"
                   style={{ margin: 0, padding: '7px 12px', fontSize: '0.85rem' }}
                   value={fechaCalendario}
@@ -5569,16 +5591,28 @@ export default function AdminDashboard({ session, logout }) {
               <label style={{ display: 'block', marginBottom: '5px', fontSize: '0.8rem', color: '#aaa' }}>Fecha Desde:</label>
               <input 
                 type="date" 
+                min="2024-01-01"
+                max="2035-12-31"
                 className="input-field" 
                 value={liqFechaInicio} 
                 onChange={e => { 
                   const newIni = e.target.value;
                   setLiqFechaInicio(newIni); 
                   setLiqPeriodo('custom'); 
-                  if (newIni && liqFechaFin) {
+                  if (isFechaValida(newIni) && isFechaValida(liqFechaFin)) {
                     cargarLiquidaciones(newIni, liqFechaFin, liqBarberoId);
                   }
                 }} 
+                onBlur={e => {
+                  const val = e.target.value;
+                  if (!isFechaValida(val)) {
+                    const baseYmd = isFechaValida(hoyStr) ? hoyStr : formatDateYMD(new Date());
+                    const [by, bm] = baseYmd.split('-').map(Number);
+                    const fallbackIni = isFechaValida(liqFiltrosRef.current?.inicio) ? liqFiltrosRef.current.inicio : `${by}-${String(bm).padStart(2, '0')}-01`;
+                    setLiqFechaInicio(fallbackIni);
+                    showToast('⚠️ Fecha Desde corregida automáticamente a un año válido.', 'error');
+                  }
+                }}
                 style={{ margin: 0 }} 
               />
             </div>
@@ -5586,16 +5620,26 @@ export default function AdminDashboard({ session, logout }) {
               <label style={{ display: 'block', marginBottom: '5px', fontSize: '0.8rem', color: '#aaa' }}>Fecha Hasta:</label>
               <input 
                 type="date" 
+                min="2024-01-01"
+                max="2035-12-31"
                 className="input-field" 
                 value={liqFechaFin} 
                 onChange={e => { 
                   const newFin = e.target.value;
                   setLiqFechaFin(newFin); 
                   setLiqPeriodo('custom'); 
-                  if (liqFechaInicio && newFin) {
+                  if (isFechaValida(liqFechaInicio) && isFechaValida(newFin)) {
                     cargarLiquidaciones(liqFechaInicio, newFin, liqBarberoId);
                   }
                 }} 
+                onBlur={e => {
+                  const val = e.target.value;
+                  if (!isFechaValida(val)) {
+                    const fallbackFin = isFechaValida(liqFiltrosRef.current?.fin) ? liqFiltrosRef.current.fin : (isFechaValida(hoyStr) ? hoyStr : formatDateYMD(new Date()));
+                    setLiqFechaFin(fallbackFin);
+                    showToast('⚠️ Fecha Hasta corregida automáticamente a un año válido.', 'error');
+                  }
+                }}
                 style={{ margin: 0 }} 
               />
             </div>
@@ -6898,6 +6942,8 @@ export default function AdminDashboard({ session, logout }) {
                   </label>
                   <input
                     type="date"
+                    min="2024-01-01"
+                    max="2035-12-31"
                     required
                     className="input-field"
                     style={{ margin: 0 }}
@@ -8823,11 +8869,21 @@ export default function AdminDashboard({ session, logout }) {
                     </label>
                     <input 
                       type="date" 
+                      min="2024-01-01"
+                      max="2035-12-31"
                       required 
                       className="input-field" 
                       style={{ margin: 0 }}
                       value={pagoModalData.fecha_pago} 
                       onChange={e => setPagoModalData({ ...pagoModalData, fecha_pago: e.target.value })} 
+                      onBlur={e => {
+                        const val = e.target.value;
+                        if (!isFechaValida(val)) {
+                          const safeHoy = isFechaValida(hoyStr) ? hoyStr : formatDateYMD(new Date());
+                          setPagoModalData(prev => prev ? ({ ...prev, fecha_pago: safeHoy }) : prev);
+                          showToast('⚠️ Fecha de pago ajustada al año actual.', 'error');
+                        }
+                      }}
                     />
                   </div>
 
