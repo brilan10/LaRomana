@@ -4,7 +4,15 @@ import { printThermalTicket, printLiquidacionTicket } from '../utils/printTicket
 import { formatRut } from '../utils/rut';
 import BotonActualizarApp from './BotonActualizarApp';
 
-export default function PosTrabajador({ session }) {
+export default function PosTrabajador({ session, logout }) {
+  const handleLogout = () => {
+    if (typeof logout === 'function') {
+      logout();
+    } else {
+      localStorage.removeItem('user_session');
+      window.location.href = '/';
+    }
+  };
   const [selectedClient, setSelectedClient] = useState(null);
   const [isPaid, setIsPaid] = useState(false);
   const [ultimoCobroInfo, setUltimoCobroInfo] = useState(null);
@@ -567,6 +575,29 @@ export default function PosTrabajador({ session }) {
            <button className="btn-romana" style={{ fontSize: '0.8rem', padding: '5px 15px', backgroundColor: 'transparent' }} onClick={handleCambiarClave}>
              <span className="icon-separator" style={{ minHeight: '25px', fontSize: '1.2rem', paddingRight: '10px', marginRight: '10px' }}>🔐</span> CLAVE
            </button>
+           <button 
+             type="button"
+             onClick={handleLogout}
+             style={{
+               display: 'inline-flex',
+               alignItems: 'center',
+               justifyContent: 'center',
+               gap: '6px',
+               padding: '8px 14px',
+               borderRadius: '50px',
+               background: 'rgba(231, 76, 60, 0.18)',
+               border: '2px solid #e74c3c',
+               color: '#ff6b6b',
+               fontWeight: 'bold',
+               fontSize: '0.8rem',
+               cursor: 'pointer',
+               letterSpacing: '0.5px',
+               textTransform: 'uppercase'
+             }}
+           >
+             <span>🚪</span>
+             <span>CERRAR SESIÓN</span>
+           </button>
         </div>
       </div>
 
@@ -917,8 +948,8 @@ export default function PosTrabajador({ session }) {
                    </span>
                  </div>
 
-                 {/* Grilla 5x2 de botones de hora */}
-                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '8px' }}>
+                 {/* Grilla adaptable de botones de hora */}
+                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(72px, 1fr))', gap: '8px' }}>
                    {HORAS_DISPONIBLES.map(h => {
                      const isSel = expressData.hora === h;
                      const esDestacada = h === '13:00' || h === '19:00';
@@ -1160,6 +1191,33 @@ export default function PosTrabajador({ session }) {
           </div>
         </div>
       )}
+
+      {/* Botón móvil destacado para Cerrar Sesión al final de la vista */}
+      <div style={{ marginTop: '28px', paddingTop: '16px', borderTop: '1px solid rgba(255,255,255,0.08)', display: 'flex', justifyContent: 'center' }}>
+        <button
+          type="button"
+          onClick={handleLogout}
+          style={{
+            width: '100%',
+            maxWidth: '360px',
+            padding: '12px 18px',
+            borderRadius: '12px',
+            background: 'rgba(231, 76, 60, 0.14)',
+            border: '1.5px solid #e74c3c',
+            color: '#ff6b6b',
+            fontWeight: 'bold',
+            fontSize: '0.92rem',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '8px'
+          }}
+        >
+          <span>🚪</span>
+          <span>Cerrar Sesión ({session?.usuario?.nombre || 'Barbero'})</span>
+        </button>
+      </div>
 
     </div>
   );

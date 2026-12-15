@@ -159,32 +159,46 @@ function App() {
       <div className="container">
         
         {/* --- BARRA SUPERIOR DE NAVEGACIÓN (RESPONSIVE) --- */}
-        <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', borderBottom: '1px solid rgba(255,255,255,0.08)', marginBottom: '20px' }}>
+        <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', padding: '10px 0', borderBottom: '1px solid rgba(255,255,255,0.08)', marginBottom: '20px' }}>
           <div 
             onClick={() => setView(session ? session.rol : 'home')} 
-            style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer' }}
+            style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', minWidth: 0 }}
           >
-            <img src="/Logo_romana_dorado.png" alt="La Romana" style={{ height: '42px', objectFit: 'contain' }} />
-            <div>
-              <h1 style={{ margin: 0, fontSize: '1.15rem', color: 'var(--gold-jewel)', letterSpacing: '1px', textTransform: 'uppercase' }}>La Romana</h1>
-              <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>Barber Shop, Accesorios & Perfumería</span>
+            <img src="/Logo_romana_dorado.png" alt="La Romana" style={{ height: '40px', objectFit: 'contain', flexShrink: 0 }} />
+            <div style={{ minWidth: 0 }}>
+              <h1 style={{ margin: 0, fontSize: '1.1rem', color: 'var(--gold-jewel)', letterSpacing: '1px', textTransform: 'uppercase' }}>La Romana</h1>
+              <span style={{ fontSize: '0.68rem', color: 'var(--text-secondary)', display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Barber Shop, Accesorios & Perfumería</span>
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginLeft: 'auto' }}>
             <BotonActualizarApp estilo="header" texto="Actualizar" />
             {session && (
-              <div style={{ background: 'rgba(0,0,0,0.5)', padding: '5px 12px', borderRadius: '50px', display: 'flex', alignItems: 'center', gap: '10px', border: '1px solid rgba(255,255,255,0.1)' }}>
-                <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+              <div style={{ background: 'rgba(0,0,0,0.55)', padding: '5px 10px', borderRadius: '50px', display: 'flex', alignItems: 'center', gap: '8px', border: '1px solid rgba(255,255,255,0.12)' }}>
+                <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
                   {(session.usuario?.nombre || 'Usuario').split(' ')[0]} <strong style={{ color: 'var(--gold-jewel)' }}>({session.rol})</strong>
                 </span>
                 <button 
+                  type="button"
                   onClick={logout} 
-                  className="btn-img-action" 
                   title="Cerrar Sesión" 
-                  style={{ display: 'flex', alignItems: 'center', gap: '4px' }}
+                  style={{ 
+                    display: 'inline-flex', 
+                    alignItems: 'center', 
+                    gap: '4px',
+                    background: 'rgba(231, 76, 60, 0.18)',
+                    border: '1px solid #e74c3c',
+                    color: '#ff6b6b',
+                    borderRadius: '20px',
+                    padding: '5px 10px',
+                    fontSize: '0.75rem',
+                    fontWeight: 'bold',
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap'
+                  }}
                 >
-                  <img src="/botones/puerta_salida.png" alt="Salir" style={{ height: '28px', objectFit: 'contain' }} />
+                  <span>🚪</span>
+                  <span>Salir</span>
                 </button>
               </div>
             )}
@@ -397,7 +411,7 @@ function App() {
 
         {session && view === 'trabajador' && (
           <ErrorBoundary fallbackTitle="Error en Panel de Staff">
-            <PosTrabajador session={session} />
+            <PosTrabajador session={session} logout={logout} />
           </ErrorBoundary>
         )}
         {session && view === 'admin' && (
