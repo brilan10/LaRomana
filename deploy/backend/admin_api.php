@@ -349,9 +349,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
             $pedidosList = $stmtPed->fetchAll(PDO::FETCH_ASSOC);
 
             $stmtDet = $pdo->prepare("
-                SELECT pd.cantidad, pr.nombre, pd.precio_unitario as precio, (pd.cantidad * pd.precio_unitario) as subtotal
+                SELECT pd.cantidad, COALESCE(pr.nombre, 'Producto') as nombre, pd.precio_unitario as precio, (pd.cantidad * pd.precio_unitario) as subtotal, pr.id as producto_id, pr.imagen_url
                 FROM pedido_detalle pd 
-                JOIN productos pr ON pd.producto_id = pr.id 
+                LEFT JOIN productos pr ON pd.producto_id = pr.id 
                 WHERE pd.pedido_id = ?
             ");
 
@@ -437,9 +437,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
             $pedidos = $stmt->fetchAll(PDO::FETCH_ASSOC);
             
             $stmtDet = $pdo->prepare("
-                SELECT pd.cantidad, pr.nombre as producto, pd.precio_unitario 
+                SELECT pd.cantidad, COALESCE(pr.nombre, 'Producto') as producto, pd.precio_unitario, pr.id as producto_id, pr.imagen_url
                 FROM pedido_detalle pd 
-                JOIN productos pr ON pd.producto_id = pr.id 
+                LEFT JOIN productos pr ON pd.producto_id = pr.id 
                 WHERE pd.pedido_id = ?
             ");
             

@@ -22,6 +22,11 @@ const isFechaValida = (ymd) => {
   return yr >= 2024 && yr <= 2035;
 };
 
+const parseProdImages = (imagenUrl) => {
+  if (!imagenUrl) return [];
+  return String(imagenUrl).split(',').map(s => s.trim()).filter(Boolean);
+};
+
 const HORAS_CALENDARIO = [];
 for (let h = 10; h <= 19; h++) {
   HORAS_CALENDARIO.push(`${String(h).padStart(2, '0')}:00`);
@@ -2918,10 +2923,40 @@ export default function AdminDashboard({ session, logout }) {
                           </td>
 
                           {/* Detalle */}
-                          <td style={{ ...tableCellStyle, maxWidth: '280px' }}>
-                            <div style={{ color: '#eee', whiteSpace: 'normal', lineHeight: '1.4' }}>
-                              {v.items_texto || (v.items || []).map(i => i.nombre).join(', ') || 'Venta de caja'}
-                            </div>
+                          <td style={{ ...tableCellStyle, maxWidth: '300px' }}>
+                            {v.tipo === 'producto' && Array.isArray(v.items) && v.items.length > 0 ? (
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                                {v.items.map((it, idxIt) => {
+                                  const imgsIt = parseProdImages(it.imagen_url);
+                                  const thumbIt = imgsIt.length > 0 ? resolveImageUrl(imgsIt[0]) : '';
+                                  return (
+                                    <div key={idxIt} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                      {thumbIt ? (
+                                        <img
+                                          src={thumbIt}
+                                          alt={it.nombre}
+                                          onClick={() => setPreviewGaleriaAdmin({ images: imgsIt, index: 0, title: it.nombre })}
+                                          style={{ width: '34px', height: '34px', borderRadius: '6px', objectFit: 'cover', border: '1px solid rgba(212,175,55,0.45)', cursor: 'zoom-in', flexShrink: 0 }}
+                                          title="Ver foto en grande"
+                                          onError={e => { e.currentTarget.style.display = 'none'; }}
+                                        />
+                                      ) : (
+                                        <div style={{ width: '34px', height: '34px', borderRadius: '6px', background: 'rgba(255,255,255,0.06)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1rem', flexShrink: 0 }}>
+                                          🛍️
+                                        </div>
+                                      )}
+                                      <div style={{ color: '#eee', fontSize: '0.82rem', lineHeight: '1.3' }}>
+                                        <strong>{it.cantidad}x</strong> {it.nombre}
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            ) : (
+                              <div style={{ color: '#eee', whiteSpace: 'normal', lineHeight: '1.4' }}>
+                                {v.items_texto || (v.items || []).map(i => i.nombre).join(', ') || 'Venta de caja'}
+                              </div>
+                            )}
                           </td>
 
                           {/* Método de Pago */}
@@ -2972,7 +3007,8 @@ export default function AdminDashboard({ session, logout }) {
                                     detalles: (v.items || []).map(it => ({
                                       producto: it.nombre || 'Artículo / Servicio',
                                       cantidad: Number(it.cantidad) || 1,
-                                      precio_unitario: Number(it.precio_unitario || it.precio || 0)
+                                      precio_unitario: Number(it.precio_unitario || it.precio || 0),
+                                      imagen_url: it.imagen_url || ''
                                     })),
                                     subtotal: Number(v.subtotal || v.total || 0),
                                     descuento: Number(v.descuento || 0),
@@ -6519,13 +6555,66 @@ export default function AdminDashboard({ session, logout }) {
                       {(!p.detalles || p.detalles.length === 0) ? (
                         <span style={{ color: '#888', fontStyle: 'italic' }}>Sin desglose de ítems</span>
                       ) : (
-                        <ul style={{ margin: 0, paddingLeft: '18px', color: '#ddd' }}>
-                          {p.detalles.map((det, idx) => (
-                            <li key={idx} style={{ marginBottom: '3px' }}>
-                              <strong>{det.cantidad}x</strong> {det.producto} - <span style={{ color: 'var(--gold-jewel)' }}>${Number(det.precio_unitario).toLocaleString('es-CL')}</span>
-                            </li>
-                          ))}
-                        </ul>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                          {p.detalles.map((det, idx) => {
+                            const detImgs = parseProdImages(det.imagen_url);
+                            const thumbUrl = detImgs.length > 0 ? resolveImageUrl(detImgs[0]) : '';
+                            return (
+                              <div
+                                key={idx}
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  gap: '10px',
+                                  background: 'rgba(255,255,255,0.03)',
+                                  border: '1px solid rgba(255,255,255,0.07)',
+                                  padding: '6px 8px',
+                                  borderRadius: '8px'
+                                }}
+                              >
+                                <div
+                                  onClick={() => detImgs.length > 0 && setPreviewGaleriaAdmin({ images: detImgs, index: 0, title: det.producto })}
+                                  style={{
+                                    width: '44px',
+                                    height: '44px',
+                                    borderRadius: '6px',
+                                    overflow: 'hidden',
+                                    background: '#161616',
+                                    border: detImgs.length > 0 ? '1px solid rgba(212,175,55,0.45)' : '1px solid rgba(255,255,255,0.1)',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    flexShrink: 0,
+                                    cursor: detImgs.length > 0 ? 'zoom-in' : 'default',
+                                    position: 'relative'
+                                  }}
+                                  title={detImgs.length > 0 ? 'Toca para ampliar foto del producto' : 'Sin foto'}
+                                >
+                                  {thumbUrl ? (
+                                    <img
+                                      src={thumbUrl}
+                                      alt={det.producto}
+                                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                                      onError={e => {
+                                        e.currentTarget.style.display = 'none';
+                                        if (e.currentTarget.nextSibling) e.currentTarget.nextSibling.style.display = 'flex';
+                                      }}
+                                    />
+                                  ) : null}
+                                  <span style={{ display: thumbUrl ? 'none' : 'flex', fontSize: '1.2rem' }}>🛍️</span>
+                                </div>
+                                <div style={{ minWidth: 0, flex: 1 }}>
+                                  <div style={{ color: '#fff', fontWeight: '600', lineHeight: '1.25' }}>
+                                    <strong style={{ color: 'var(--gold-jewel)' }}>{det.cantidad}x</strong> {det.producto}
+                                  </div>
+                                  <div style={{ fontSize: '0.76rem', color: 'var(--gold-jewel)', marginTop: '2px' }}>
+                                    ${Number(det.precio_unitario).toLocaleString('es-CL')} c/u
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
                       )}
                     </td>
 
@@ -8376,16 +8465,38 @@ export default function AdminDashboard({ session, logout }) {
                      </tr>
                    </thead>
                    <tbody>
-                     {(ticketDetalleModal.detalles || []).map((det, idx) => (
-                       <tr key={idx} style={{ borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
-                         <td style={{ padding: '8px 10px', fontWeight: '500' }}>{det.producto}</td>
-                         <td style={{ padding: '8px 10px', textAlign: 'center' }}>{det.cantidad}</td>
-                         <td style={{ padding: '8px 10px', textAlign: 'right' }}>${Number(det.precio_unitario).toLocaleString('es-CL')}</td>
-                         <td style={{ padding: '8px 10px', textAlign: 'right', color: 'var(--gold-jewel)', fontWeight: 'bold' }}>
-                           ${(Number(det.precio_unitario) * Number(det.cantidad)).toLocaleString('es-CL')}
-                         </td>
-                       </tr>
-                     ))}
+                     {(ticketDetalleModal.detalles || []).map((det, idx) => {
+                       const detImgs = parseProdImages(det.imagen_url);
+                       const thumbUrl = detImgs.length > 0 ? resolveImageUrl(detImgs[0]) : '';
+                       return (
+                         <tr key={idx} style={{ borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
+                           <td style={{ padding: '8px 10px', fontWeight: '500' }}>
+                             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                               {thumbUrl ? (
+                                 <img
+                                   src={thumbUrl}
+                                   alt={det.producto}
+                                   onClick={() => setPreviewGaleriaAdmin({ images: detImgs, index: 0, title: det.producto })}
+                                   style={{ width: '40px', height: '40px', borderRadius: '6px', objectFit: 'cover', border: '1px solid rgba(212,175,55,0.5)', cursor: 'zoom-in', flexShrink: 0 }}
+                                   title="Toca para ver la foto en grande"
+                                   onError={e => { e.currentTarget.style.display = 'none'; }}
+                                 />
+                               ) : (
+                                 <div style={{ width: '40px', height: '40px', borderRadius: '6px', background: 'rgba(255,255,255,0.06)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem', flexShrink: 0 }}>
+                                   🛍️
+                                 </div>
+                               )}
+                               <span>{det.producto}</span>
+                             </div>
+                           </td>
+                           <td style={{ padding: '8px 10px', textAlign: 'center' }}>{det.cantidad}</td>
+                           <td style={{ padding: '8px 10px', textAlign: 'right' }}>${Number(det.precio_unitario).toLocaleString('es-CL')}</td>
+                           <td style={{ padding: '8px 10px', textAlign: 'right', color: 'var(--gold-jewel)', fontWeight: 'bold' }}>
+                             ${(Number(det.precio_unitario) * Number(det.cantidad)).toLocaleString('es-CL')}
+                           </td>
+                         </tr>
+                       );
+                     })}
                    </tbody>
                  </table>
                </div>
