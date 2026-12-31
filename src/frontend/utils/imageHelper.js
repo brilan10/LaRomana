@@ -1,22 +1,46 @@
 // imageHelper.js - Resuelve URLs de imágenes de forma segura en local y producción
 
 /**
+ * Divide una cadena de múltiples URLs separadas por coma SIN romper data URLs Base64
+ * (que contienen una coma interna: "data:image/jpeg;base64,/9j/...").
+ */
+export const splitImageUrls = (url) => {
+  if (!url) return [];
+  if (Array.isArray(url)) {
+    return url.flatMap(item => splitImageUrls(item)).filter(Boolean);
+  }
+  const str = String(url).trim();
+  if (!str) return [];
+
+  // Si contiene data:image/, reconstruir los pares "data:image/...;base64," + payload
+  if (str.includes('data:image/')) {
+    const parts = str.split(',');
+    const out = [];
+    for (let i = 0; i < parts.length; i++) {
+      const cur = parts[i].trim();
+      if (!cur) continue;
+      if (/^data:image\/[^;]+;base64$/i.test(cur) && i + 1 < parts.length) {
+        out.push(`${cur},${parts[i + 1].trim()}`);
+        i++;
+      } else {
+        out.push(cur);
+      }
+    }
+    return out.filter(Boolean);
+  }
+
+  return str.split(',').map(s => s.trim()).filter(Boolean);
+};
+
+/**
  * Resuelve una URL de imagen a su ruta válida en Vite/Apache.
  * Si recibe múltiples URLs separadas por coma (productos con varias fotos), toma la primera foto principal.
  */
 export const resolveImageUrl = (url, defaultFallback = '') => {
   if (!url) return defaultFallback;
 
-  // Si es un array o string con múltiples URLs separadas por coma, tomar la primera
-  let targetUrl = '';
-  if (Array.isArray(url)) {
-    targetUrl = url.find(u => Boolean(u && typeof u === 'string' && u.trim())) || '';
-  } else if (typeof url === 'string') {
-    targetUrl = url.includes(',') ? url.split(',')[0].trim() : url.trim();
-  } else {
-    targetUrl = String(url).trim();
-  }
-
+  const list = splitImageUrls(url);
+  const targetUrl = list[0] || '';
   if (!targetUrl) return defaultFallback;
 
   // Si es Base64 o URL absoluta externa (http / https)
@@ -28,11 +52,9 @@ export const resolveImageUrl = (url, defaultFallback = '') => {
   if (targetUrl.includes('uploads/')) {
     const cleanPath = targetUrl.startsWith('/') ? targetUrl : `/${targetUrl}`;
     if (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
-      // En entorno local de desarrollo con Vite + PHP en puerto 8000
       const uploadPart = cleanPath.replace('/backend', '');
       return `http://localhost:8000${uploadPart}`;
     }
-    // En producción (cPanel / WebHost), Apache sirve directamente /backend/uploads/...
     return cleanPath.startsWith('/backend') ? cleanPath : `/backend${cleanPath}`;
   }
 
@@ -49,17 +71,7 @@ export const resolveImageUrl = (url, defaultFallback = '') => {
  * Retorna siempre un array de URLs válidas.
  */
 export const resolveProductImages = (url, defaultFallback = '') => {
-  if (!url) return defaultFallback ? [defaultFallback] : [];
-  
-  let rawList = [];
-  if (Array.isArray(url)) {
-    rawList = url;
-  } else if (typeof url === 'string') {
-    rawList = url.split(',').map(s => s.trim()).filter(Boolean);
-  } else {
-    rawList = [String(url).trim()];
-  }
-
+  const rawList = splitImageUrls(url);
   const resolved = rawList.map(item => resolveImageUrl(item)).filter(Boolean);
   if (resolved.length === 0 && defaultFallback) {
     return [defaultFallback];

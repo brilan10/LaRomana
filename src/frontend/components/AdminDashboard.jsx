@@ -24,7 +24,40 @@ const isFechaValida = (ymd) => {
 
 const parseProdImages = (imagenUrl) => {
   if (!imagenUrl) return [];
-  return String(imagenUrl).split(',').map(s => s.trim()).filter(Boolean);
+  if (Array.isArray(imagenUrl)) return imagenUrl.flatMap(parseProdImages).filter(Boolean);
+  const str = String(imagenUrl).trim();
+  if (!str) return [];
+  // Evita romper imágenes Base64 ("data:image/...;base64,PAYLOAD")
+  if (str.includes('data:image/')) {
+    const parts = str.split(',');
+    const out = [];
+    for (let i = 0; i < parts.length; i++) {
+      const cur = parts[i].trim();
+      if (!cur) continue;
+      if (/^data:image\/[^;]+;base64$/i.test(cur) && i + 1 < parts.length) {
+        out.push(`${cur},${parts[i + 1].trim()}`);
+        i++;
+      } else {
+        out.push(cur);
+      }
+    }
+    return out.filter(Boolean);
+  }
+  return str.split(',').map(s => s.trim()).filter(Boolean);
+};
+
+// Resuelve imágenes de un ítem de pedido/ticket con respaldo automático en el catálogo cargado
+const resolveDetalleImages = (det, catalogo = []) => {
+  const direct = parseProdImages(det?.imagen_url);
+  if (direct.length > 0) return direct;
+  if (!Array.isArray(catalogo) || catalogo.length === 0) return [];
+  const pid = det?.producto_id ? Number(det.producto_id) : null;
+  const pname = String(det?.producto || det?.nombre || '').trim().toLowerCase();
+  const match = catalogo.find(pr =>
+    (pid && Number(pr.id) === pid) ||
+    (pname && String(pr.nombre || '').trim().toLowerCase() === pname)
+  );
+  return match ? parseProdImages(match.imagen_url) : [];
 };
 
 const HORAS_CALENDARIO = [];
@@ -6557,7 +6590,7 @@ export default function AdminDashboard({ session, logout }) {
                       ) : (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                           {p.detalles.map((det, idx) => {
-                            const detImgs = parseProdImages(det.imagen_url);
+                            const detImgs = resolveDetalleImages(det, productos);
                             const thumbUrl = detImgs.length > 0 ? resolveImageUrl(detImgs[0]) : '';
                             return (
                               <div
@@ -8459,34 +8492,58 @@ export default function AdminDashboard({ session, logout }) {
                    <thead>
                      <tr style={{ background: 'rgba(255,255,255,0.05)', borderBottom: '1px solid rgba(255,255,255,0.1)' }}>
                        <th style={{ padding: '8px 10px', textAlign: 'left', color: 'var(--text-secondary)' }}>Producto</th>
-                       <th style={{ padding: '8px 10px', textAlign: 'center', color: 'var(--text-secondary)' }}>Cant.</th>
+                       <th translate="no" style={{ padding: '8px 10px', textAlign: 'center', color: 'var(--text-secondary)' }}>Cant.</th>
                        <th style={{ padding: '8px 10px', textAlign: 'right', color: 'var(--text-secondary)' }}>P. Unit</th>
                        <th style={{ padding: '8px 10px', textAlign: 'right', color: 'var(--text-secondary)' }}>Subtotal</th>
                      </tr>
                    </thead>
                    <tbody>
                      {(ticketDetalleModal.detalles || []).map((det, idx) => {
-                       const detImgs = parseProdImages(det.imagen_url);
+                       const detImgs = resolveDetalleImages(det, productos);
                        const thumbUrl = detImgs.length > 0 ? resolveImageUrl(detImgs[0]) : '';
                        return (
                          <tr key={idx} style={{ borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
-                           <td style={{ padding: '8px 10px', fontWeight: '500' }}>
-                             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                           <td style={{ padding: '9px 10px', fontWeight: '500' }}>
+                             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                                {thumbUrl ? (
-                                 <img
-                                   src={thumbUrl}
-                                   alt={det.producto}
+                                 <div
                                    onClick={() => setPreviewGaleriaAdmin({ images: detImgs, index: 0, title: det.producto })}
-                                   style={{ width: '40px', height: '40px', borderRadius: '6px', objectFit: 'cover', border: '1px solid rgba(212,175,55,0.5)', cursor: 'zoom-in', flexShrink: 0 }}
-                                   title="Toca para ver la foto en grande"
-                                   onError={e => { e.currentTarget.style.display = 'none'; }}
-                                 />
+                                   style={{ position: 'relative', width: '52px', height: '52px', borderRadius: '8px', overflow: 'hidden', border: '1.5px solid rgba(212,175,55,0.65)', cursor: 'zoom-in', flexShrink: 0, background: '#111' }}
+                                   title="Toca para ver la foto del artículo en grande"
+                                 >
+                                   <img
+                                     src={thumbUrl}
+                                     alt={det.producto}
+                                     style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                                     onError={e => {
+                                       e.currentTarget.style.display = 'none';
+                                       if (e.currentTarget.nextSibling) e.currentTarget.nextSibling.style.display = 'flex';
+                                     }}
+                                   />
+                                   <span style={{ display: 'none', width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center', fontSize: '1.2rem' }}>🛍️</span>
+                                   {detImgs.length > 1 && (
+                                     <span style={{ position: 'absolute', bottom: '2px', right: '2px', background: 'rgba(0,0,0,0.8)', color: 'var(--gold-jewel)', fontSize: '0.62rem', fontWeight: 'bold', padding: '1px 4px', borderRadius: '4px' }}>
+                                       +{detImgs.length - 1}
+                                     </span>
+                                   )}
+                                 </div>
                                ) : (
-                                 <div style={{ width: '40px', height: '40px', borderRadius: '6px', background: 'rgba(255,255,255,0.06)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem', flexShrink: 0 }}>
+                                 <div style={{ width: '52px', height: '52px', borderRadius: '8px', background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.25rem', flexShrink: 0 }}>
                                    🛍️
                                  </div>
                                )}
-                               <span>{det.producto}</span>
+                               <div style={{ minWidth: 0 }}>
+                                 <div style={{ color: '#fff', fontWeight: '600', lineHeight: '1.25' }}>{det.producto}</div>
+                                 {thumbUrl && (
+                                   <button
+                                     type="button"
+                                     onClick={() => setPreviewGaleriaAdmin({ images: detImgs, index: 0, title: det.producto })}
+                                     style={{ background: 'none', border: 'none', padding: 0, marginTop: '3px', color: 'var(--gold-jewel)', fontSize: '0.7rem', cursor: 'pointer', textDecoration: 'underline' }}
+                                   >
+                                     🔍 Ver foto{detImgs.length > 1 ? `s (${detImgs.length})` : ''}
+                                   </button>
+                                 )}
+                               </div>
                              </div>
                            </td>
                            <td style={{ padding: '8px 10px', textAlign: 'center' }}>{det.cantidad}</td>

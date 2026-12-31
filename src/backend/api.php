@@ -289,6 +289,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
             ");
             $stmtPed->execute([$cli['id']]);
             $pedidos = $stmtPed->fetchAll();
+            $stmtDetCli = $pdo->prepare("
+                SELECT pd.cantidad, COALESCE(pr.nombre, 'Producto') as producto, pd.precio_unitario, pr.id as producto_id, pr.imagen_url
+                FROM pedido_detalle pd
+                LEFT JOIN productos pr ON pd.producto_id = pr.id
+                WHERE pd.pedido_id = ?
+            ");
+            foreach ($pedidos as &$pedCli) {
+                $stmtDetCli->execute([$pedCli['id']]);
+                $pedCli['detalles'] = $stmtDetCli->fetchAll(PDO::FETCH_ASSOC);
+            }
+            unset($pedCli);
             echo json_encode(['found' => true, 'cliente' => $cli, 'pedidos' => $pedidos]);
             break;
         case 'get_mis_pedidos':
